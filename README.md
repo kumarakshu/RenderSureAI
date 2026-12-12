@@ -4,14 +4,14 @@
 
 **An intelligent GPU rendering cost optimization, usage-based billing, and deadline assurance platform for VFX studios, 3D artists, animation teams, and architectural visualization professionals.**
 
-RenderSure AI helps rendering studios understand GPU costs before accepting a job, optimize resource allocation, schedule rendering workloads efficiently, track usage, and manage transparent billing — all from one platform.
+RenderSure AI helps rendering studios understand GPU costs before accepting a job, optimize resource allocation, schedule rendering workloads efficiently, track usage, and manage transparent billing all from one platform.
 
-> Built for the **Make it Count Hackathon — Stripe × The Product Folks, Gurugram**  
+> Built for the **Make it Count Hackathon Stripe × The Product Folks, Gurugram**  
 > **Track:** Usage-Based
 
 ---
 
-## 🚀 The Problem
+## The Problem
 
 GPU rendering is an essential part of modern creative production, but managing rendering infrastructure can be expensive and unpredictable.
 
@@ -25,7 +25,7 @@ Studios and independent creators often face challenges such as:
 
 These problems affect profitability, delivery commitments, and client trust.
 
-## 💡 Our Solution
+## Our Solution
 
 **RenderSure AI brings GPU cost estimation, resource optimization, deadline feasibility, job scheduling, usage metering, and billing into a unified platform.**
 
@@ -44,7 +44,7 @@ The goal is simple: **reduce unnecessary GPU rendering expenses while improving 
 
 ---
 
-## ✨ Key Features
+## Key Features
 
 ### 1. GPU Cost Estimation & Optimization
 
@@ -164,7 +164,7 @@ It does not depend on a paid external AI API.
 
 ---
 
-## 🧠 How It Works
+## How It Works
 
 ```mermaid
 flowchart TD
@@ -196,7 +196,7 @@ flowchart TD
 
 ---
 
-## 💰 Why Usage-Based?
+## Why Usage-Based?
 
 Traditional flat pricing can make it difficult to understand the actual cost of rendering workloads.
 
@@ -216,7 +216,7 @@ This approach helps studios understand the relationship between resource consump
 
 ---
 
-## 🏗️ Technology Stack
+## Technology Stack
 
 | Layer               | Technologies                             |
 | ------------------- | ---------------------------------------- |
@@ -255,7 +255,7 @@ Its backend is organized into services responsible for:
 
 ---
 
-## 🔐 Security & Reliability
+## Security & Reliability
 
 Security is an important part of RenderSure AI.
 
@@ -278,7 +278,7 @@ The application is designed to prevent one studio from accessing another studio'
 
 ---
 
-## 🖥️ Demo & Current Implementation
+## Demo & Current Implementation
 
 RenderSure AI includes a local rendering simulator to demonstrate the platform's scheduling and usage workflows.
 
@@ -294,7 +294,7 @@ This allows the core product workflows to be demonstrated without requiring paid
 
 ---
 
-## ⚙️ Getting Started
+## Getting Started
 
 ### Prerequisites
 
@@ -396,7 +396,7 @@ Production deployment requires a properly provisioned PostgreSQL database and th
 
 ---
 
-## 🧪 Testing & Quality Checks
+## Testing & Quality Checks
 
 The latest reported local validation results:
 
@@ -417,7 +417,7 @@ PostgreSQL migration execution against a live production database remains a depl
 
 ---
 
-## 🌱 Zero-Budget Philosophy
+## Zero-Budget Philosophy
 
 RenderSure AI is designed to demonstrate its core workflows without depending on paid AI APIs or physical GPU infrastructure.
 
@@ -433,7 +433,7 @@ Hosting and database providers may have free-tier limits, expiry conditions, or 
 
 ---
 
-## 🔮 Future Roadmap
+## Future Roadmap
 
 Potential future improvements include:
 
@@ -449,7 +449,7 @@ Potential future improvements include:
 
 ---
 
-## 🎯 Our Vision
+## Our Vision
 
 Rendering should not be financially unpredictable.
 
@@ -461,7 +461,7 @@ RenderSure AI aims to make GPU rendering more transparent, cost-efficient, and d
 
 ---
 
-## 🏆 Hackathon
+## Hackathon
 
 **Make it Count — Stripe × The Product Folks**  
 **Location:** Gurugram, India  
@@ -472,6 +472,6 @@ Built to demonstrate how usage-based pricing, transparent billing, resource opti
 
 ---
 
-## 📄 License
+## License
 
 Choose and add an appropriate open-source license before publicly distributing this project. Until then, all rights are reserved by the project owner.
