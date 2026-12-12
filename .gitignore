@@ -1,0 +1,25 @@
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# next.js
+/.next/
+/out/
+next-env.d.ts
+
+# local env & storage
+.env
+.env.local
+.env.*.local
+!.env.example
+/storage/
+/data/*.db*
+/data/
+/prisma/*.db*
+
+# debug
+npm-debug.log*
+tsconfig.tsbuildinfo
+.DS_Store
+Thumbs.db

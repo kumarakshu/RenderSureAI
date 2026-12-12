@@ -1,0 +1,32 @@
+export const DESIGN_TOKENS = {
+  colors: {
+    canvas: "#060913",
+    surface: "#0D1323",
+    elevated: "#141C32",
+    interactive: "#1A2440",
+    inset: "#04060D",
+    violet: "#7C3AED",
+    violetBright: "#8B5CF6",
+    cyan: "#06B6D4",
+    cyanBright: "#22D3EE",
+    blue: "#60A5FA",
+    textPrimary: "#F8FAFC",
+    textSecondary: "#94A3B8",
+    textTertiary: "#64748B",
+    healthy: "#10B981",
+    warning: "#F59E0B",
+    critical: "#F43F5E",
+    reserved: "#8B5CF6",
+  },
+  radii: {
+    sm: "6px",
+    md: "10px",
+    lg: "14px",
+    xl: "20px",
+  },
+  timing: {
+    microMs: 160,
+    cardMs: 240,
+    sectionMs: 500,
+  },
+} as const;
