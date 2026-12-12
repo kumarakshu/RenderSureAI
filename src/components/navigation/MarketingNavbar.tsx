@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowRight, ChevronDown, Menu, X } from "lucide-react";
 import { RenderSureLogo } from "@/components/shared/RenderSureLogo";
+import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { Button } from "@/components/ui/Button";
 import { scaleIn, slideIn } from "@/lib/animations/presets";
 import { cn } from "@/lib/utils/cn";
@@ -44,9 +45,9 @@ export function MarketingNavbar() {
   return (
     <header
       className={cn(
-        "sticky top-0 z-40 w-full transition-all duration-300",
+        "sticky top-0 z-40 w-full transition-all duration-200",
         scrolled
-          ? "bg-[#060913]/88 backdrop-blur-md border-b border-[var(--border-subtle)] shadow-[0_8px_32px_rgba(0,0,0,0.45)]"
+          ? "glass-nav border-b border-[var(--border-subtle)] shadow-[var(--elevation-card)]"
           : "bg-transparent border-b border-transparent"
       )}
     >
@@ -107,7 +108,7 @@ export function MarketingNavbar() {
                 className={cn(
                   "rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                   active
-                    ? "text-[var(--text-primary)] bg-white/5"
+                    ? "text-[var(--text-primary)] bg-[var(--bg-elevated)]"
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 )}
               >
@@ -118,36 +119,34 @@ export function MarketingNavbar() {
         </nav>
 
         {/* Right Actions */}
-        <div className="hidden lg:flex items-center gap-3">
-          <Link
-            href="/dashboard"
-            className="text-xs font-medium text-cyan-300 hover:text-cyan-200 px-2.5 py-1.5 rounded-lg border border-cyan-400/20 bg-cyan-500/10 transition-colors"
-          >
-            Demo Portal
-          </Link>
+        <div className="hidden lg:flex items-center gap-2.5">
+          <ThemeToggle compact />
           <Link
             href="/login"
-            className="px-3 py-2 text-sm font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+            className="px-3 py-1.5 text-sm font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
           >
             Log In
           </Link>
           <Link href="/register">
             <Button size="sm" rightIcon={<ArrowRight className="h-3.5 w-3.5" />}>
-              Start Rendering
+              Get Started
             </Button>
           </Link>
         </div>
 
         {/* Mobile Toggle */}
-        <button
-          type="button"
-          aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
-          aria-expanded={mobileOpen}
-          onClick={() => setMobileOpen((v) => !v)}
-          className="lg:hidden inline-flex h-10 w-10 items-center justify-center rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-primary)] cursor-pointer"
-        >
-          {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-        </button>
+        <div className="lg:hidden flex items-center gap-2">
+          <ThemeToggle compact />
+          <button
+            type="button"
+            aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
+            aria-expanded={mobileOpen}
+            onClick={() => setMobileOpen((v) => !v)}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-primary)] cursor-pointer"
+          >
+            {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
+        </div>
       </div>
 
       {/* Mobile Drawer */}
@@ -205,7 +204,7 @@ export function MarketingNavbar() {
                 </Button>
               </Link>
               <Link href="/register" className="w-full">
-                <Button className="w-full">Start Rendering</Button>
+                <Button className="w-full">Get Started</Button>
               </Link>
             </div>
           </motion.div>

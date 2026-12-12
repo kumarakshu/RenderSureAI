@@ -49,30 +49,29 @@ flowchart LR
   - Wired `/dashboard/*` and `/admin/*` rendering, queue, cluster, quote, and usage views to real API routes.
 - **Exit Gate**: Verified via 22 passing automated tests, `tsc --noEmit`, `eslint`, `next build --webpack`, and live HTTP verification.
 
-### PHASE 5: Job Management, SLA & Billing Workflows
-- **Dependencies**: Phase 4 (`BUSINESS_WORKFLOWS.md`).
+### PHASE 5: Billing, Invoicing, SLA Protection & Admin Operations *(Complete)*
+- **Dependencies**: Phase 4 (`BUSINESS_WORKFLOWS.md`, `SECURITY_PLAN.md`).
 - **Scope**:
-  - Build `/dashboard/jobs/new` wizard (local asset upload validation, live feasibility check, locked quote preview).
-  - Build `/dashboard/jobs/[id]` live telemetry, frame progress stream/polling, pause/resume/cancel controls, `JobEvent` timeline.
-  - Implement `UsageMeteringService`, `InvoiceService` (post-render usage reconciliation), `SLAService` (breach detection), and `CompensationService` (verified credit approval flow).
-  - Wire `/dashboard/quotes`, `/dashboard/usage`, `/dashboard/invoices`, `/dashboard/sla`, `/admin/sla`, `/admin/invoices`, `/admin/audit-logs`.
-- **Exit Gate**: Full job lifecycle (Create -> Quote -> Reserve -> Simulate -> Meter -> Reconcile Invoice -> SLA Check) works end-to-end.
+  - Implemented `BillingService`, `BillingCalculationService`, `BillingPeriodService`, `BillingReconciliationService`, `InvoiceService`, and local-only `PaymentService` (`OFFLINE DEMO MODE — NO REAL PAYMENT PROCESSED`).
+  - Implemented `SLAMonitoringService`, `SLACalculationService`, `SLABreachDetectionService`, `SLAReportingService`, and `CompensationService` (`PENDING_REVIEW` -> `APPROVED`/`REJECTED` -> `APPLIED` as `OFFLINE DEMO CREDIT`).
+  - Connected customer (`/dashboard/billing`, `/dashboard/invoices`, `/dashboard/usage`, `/dashboard/sla`, `/dashboard/notifications`) and admin (`/admin/billing`, `/admin/invoices`, `/admin/payments`, `/admin/usage`, `/admin/sla`, `/admin/compensation`, `/admin/customers`) pages with printable HTML invoice views and real DB SLA Recharts analytics.
+- **Exit Gate**: Verified via isolated SQLite Phase 3 + Phase 4 + Phase 5 test suites, `tsc --noEmit`, `eslint`, `next build --webpack`, and live HTTP verification.
 
-### PHASE 6: Stripe Integration & RenderSure Copilot
-- **Dependencies**: Phase 5 (`STRIPE_ARCHITECTURE.md`, `SOFTWARE_ARCHITECTURE.md`).
+### PHASE 6: Stripe Test Mode Integration *(Complete)*
+- **Dependencies**: Phase 5 (`STRIPE_ARCHITECTURE.md`, `SECURITY_PLAN.md`).
 - **Scope**:
-  - Implement `StripeService` (Test Mode Checkout Sessions, `StripeCustomer`, `/api/webhooks/stripe` signature verification & idempotency, graceful Billing Meters).
-  - Implement `OfflineDemoGateway` + `/dashboard/billing/demo-checkout/[sessionId]` + `/api/webhooks/demo` so full checkout & webhook flows work without any API keys.
-  - Implement `CopilotService` (local rule-based deterministic assistant with grounded read-only context fetchers) and wire `/dashboard/assistant` + quick drawer.
-- **Exit Gate**: Both Offline Demo checkout and Stripe Test Mode checkout (when test keys provided) cleanly confirm jobs and reconcile invoices; Copilot accurately explains live quotes, deadlines, and invoices.
+  - Installed official `stripe` SDK (`^23.3.0`) and implemented `StripeConfigurationService`, `StripePaymentService`, `StripeCheckoutService`, `StripeWebhookService`, `StripeEventService`, and `PaymentReconciliationService` with strict live-key (`sk_live_`/`pk_live_`) blocking and seamless `OFFLINE_DEMO_MODE` fallback.
+  - Added `/api/billing/mode`, `/api/billing/checkout`, `/api/billing/invoices/[id]/payments`, `/api/webhooks/stripe` (raw body HMAC verification), and `/api/admin/payments*` + `/api/admin/webhooks/stripe`.
+  - Updated Customer (`/dashboard/invoices`, `/dashboard/billing`) and Admin (`/admin/payments`, `/admin/billing`) UIs with clear Test Mode / Offline Demo notices, Pay Now checkout actions when configured, transaction status modals, and webhook reconciliation logs.
+- **Exit Gate**: Verified via 35/35 isolated SQLite automated tests across Phases 3–6, `tsc --noEmit`, `eslint`, `next build --webpack`, and live HTTP checks.
 
-### PHASE 7: Testing, Demo Center & Final Polish
+### PHASE 7: Final Product Polish, Quality Assurance & Hackathon Readiness *(Complete)*
 - **Dependencies**: Phase 6.
 - **Scope**:
-  - Implement `DemoControlService` and `/admin/demo-center` scenarios (`Peak Surge`, `GPU Node Crash & Failover`, `Impossible Deadline Demo`, `SLA Breach & Credit`, `Idempotency Replay`, `Reset Demo Data`).
-  - Write comprehensive unit tests (pricing, scheduling, SLA math, Copilot), integration tests (transactions, webhooks, RBAC isolation), and E2E walkthrough checks.
-  - Accessibility audit (keyboard nav, contrast, `prefers-reduced-motion`), performance profiling, and final README / runbook verification.
-- **Exit Gate**: Full test suite passes; fresh `npm run dev` + seed works cleanly on localhost at \$0 cost.
+  - Completed full project audit (`docs/PHASE_7_AUDIT.md`), implemented default Light Mode (`#F7F8FA`/`#FFFFFF`) + Dark Mode (`#111318`/`#191D25`) + System theme switcher (`ThemeProvider`, `ThemeToggle`, zero hydration mismatch).
+  - Replaced remaining static mock data and placeholder buttons with real SQLite services (`AuditLogService` + `/admin/audit-logs`, `DemoControlService` + `/admin/demo-center`, deterministic `CopilotService` + `/dashboard/assistant`, real job usage charts & pending invoices on `/dashboard`).
+  - Added safe Windows startup script (`scripts/start-rendersure.ps1`), hackathon pitch & 5-minute demo script (`docs/PHASE_7_DEMO_SCRIPT.md`), and Phase 7 QA reports.
+- **Exit Gate**: Verified via 37/37 isolated automated tests (Phases 3–7), `tsc --noEmit`, `eslint`, `next build --webpack`, and live HTTP & responsive QA.
 
 ---
 

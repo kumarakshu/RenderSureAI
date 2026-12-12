@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { AlertTriangle, Lock, ShieldCheck, XCircle } from "lucide-react";
 import { Card, PageHeading } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
-import { DemoDataBadge, StatusBadge } from "@/components/ui/StatusBadge";
+import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Tabs } from "@/components/ui/Tabs";
 import { LoadingSkeleton } from "@/components/ui/EmptyState";
 import { useToast } from "@/components/ui/Toast";
@@ -19,10 +19,6 @@ interface EstimateResponse {
     estimatedQueueWaitMinutes: number;
     estimatedRenderMinutes: number;
     safetyBufferMinutes: number;
-    estimatedCompletionAt: string;
-    slackMinutes: number;
-    selectedClusterCode: string | null;
-    selectedGpuResourceIds: string[];
     recommendedLane: ServiceLane | null;
     explanation: string;
   };
@@ -30,21 +26,14 @@ interface EstimateResponse {
     estimatedGpuMinutes: number;
     currency: SupportedCurrency;
     totalMinor: number;
-    marginPct: number;
-    laneExplanation: string;
-    lineItems: Array<{
-      code: string;
-      label: string;
-      description: string;
-      amountMinor: number;
-    }>;
+    lineItems: Array<{ code: string; label: string; amountMinor: number }>;
   };
 }
 
 export default function NewJobWizardPage() {
   const router = useRouter();
   const { pushToast } = useToast();
-  const [title, setTitle] = useState("Ep05_Shot114_NeonAlley_Master");
+  const [title, setTitle] = useState("Ep05_Shot114_Master");
   const [engine, setEngine] = useState<RenderEngine>("CYCLES");
   const [resolution, setResolution] = useState<"1080p" | "4K" | "8K">("4K");
   const [totalFrames, setTotalFrames] = useState(120);
@@ -124,20 +113,11 @@ export default function NewJobWizardPage() {
         }),
       });
       const createData = await createRes.json();
-      if (!createRes.ok) {
-        pushToast({
-          tone: "error",
-          title: "Job Creation Failed",
-          description: createData?.error?.message ?? "Unable to create rendering job.",
-        });
-        return;
-      }
-
-      if (!createData.quote?.isFeasible) {
+      if (!createRes.ok || !createData.quote?.isFeasible) {
         pushToast({
           tone: "warning",
-          title: "Deadline Rejected",
-          description: createData.feasibility?.explanation ?? "Deadline is not feasible.",
+          title: createData?.error?.message ?? "Deadline Rejected",
+          description: createData.feasibility?.explanation,
         });
         return;
       }
@@ -155,15 +135,15 @@ export default function NewJobWizardPage() {
         pushToast({
           tone: "error",
           title: "Scheduling Conflict",
-          description: acceptData?.error?.message ?? "Could not reserve capacity.",
+          description: acceptData?.error?.message ?? "Unable to reserve capacity.",
         });
         return;
       }
 
       pushToast({
         tone: "success",
-        title: `Job ${createData.job.jobCode} Scheduled`,
-        description: `Reserved simulated GPUs on ${acceptData.feasibility?.selectedClusterCode ?? "cluster"} (Queue #${acceptData.queuePosition}).`,
+        title: `Scheduled ${createData.job.jobCode}`,
+        description: `Queue #${acceptData.queuePosition}`,
       });
       router.push(`/dashboard/jobs/${createData.job.id}`);
     } finally {
@@ -177,68 +157,64 @@ export default function NewJobWizardPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeading
-        title="New Rendering Job"
-        description="Server-evaluated Deadline Guarantee Engine & Deterministic Pricing Quote (no client price trust)."
-        badge={<DemoDataBadge label="LOCAL SIMULATION · SERVER QUOTED" />}
-      />
+      <PageHeading title="New Job" />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <Card className="p-6 lg:col-span-7 space-y-5">
+        <Card className="p-5 lg:col-span-7 space-y-5">
           <div>
             <label htmlFor="job-title" className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
-              Job Title / Shot Identifier
+              Job name
             </label>
             <input
               id="job-title"
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="h-10 w-full rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-inset)] px-3 text-sm text-white focus:border-violet-400 focus:outline-none"
+              className="h-9 w-full rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-solid)] px-3 text-sm text-[var(--text-primary)]"
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
             <div>
-              <label htmlFor="job-engine" className="block text-xs text-[var(--text-secondary)] mb-1.5">
-                Render Engine
+              <label htmlFor="job-engine" className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
+                Rendering profile
               </label>
               <select
                 id="job-engine"
                 value={engine}
                 onChange={(e) => setEngine(e.target.value as RenderEngine)}
-                className="h-10 w-full rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-inset)] px-3 text-sm text-white"
+                className="h-9 w-full rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-solid)] px-2.5 text-sm text-[var(--text-primary)]"
               >
-                <option value="CYCLES">Blender Cycles</option>
+                <option value="CYCLES">Cycles</option>
                 <option value="ARNOLD">Arnold</option>
                 <option value="REDSHIFT">Redshift</option>
-                <option value="UNREAL">Unreal Movie Queue</option>
+                <option value="UNREAL">Unreal</option>
               </select>
             </div>
             <div>
-              <label htmlFor="job-res" className="block text-xs text-[var(--text-secondary)] mb-1.5">
+              <label htmlFor="job-res" className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
                 Resolution
               </label>
               <select
                 id="job-res"
                 value={resolution}
                 onChange={(e) => setResolution(e.target.value as "1080p" | "4K" | "8K")}
-                className="h-10 w-full rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-inset)] px-3 text-sm text-white"
+                className="h-9 w-full rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-solid)] px-2.5 text-sm text-[var(--text-primary)]"
               >
-                <option value="1080p">1920 × 1080 (HD)</option>
-                <option value="4K">3840 × 2160 (4K)</option>
-                <option value="8K">7680 × 4320 (8K)</option>
+                <option value="1080p">1080p</option>
+                <option value="4K">4K</option>
+                <option value="8K">8K</option>
               </select>
             </div>
             <div>
-              <label htmlFor="job-samples" className="block text-xs text-[var(--text-secondary)] mb-1.5">
-                Samples / Frame
+              <label htmlFor="job-samples" className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
+                Samples
               </label>
               <select
                 id="job-samples"
                 value={samples}
                 onChange={(e) => setSamples(Number(e.target.value))}
-                className="h-10 w-full rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-inset)] px-3 text-sm text-white"
+                className="h-9 w-full rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-solid)] px-2.5 text-sm text-[var(--text-primary)]"
               >
                 <option value={64}>64 spp</option>
                 <option value={128}>128 spp</option>
@@ -251,10 +227,10 @@ export default function NewJobWizardPage() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <div className="flex justify-between text-xs mb-1.5">
-                <label htmlFor="job-frames" className="text-[var(--text-secondary)]">
-                  Total Frames
+                <label htmlFor="job-frames" className="font-medium text-[var(--text-secondary)]">
+                  Frame count
                 </label>
-                <span className="font-mono-tabular text-white">{totalFrames} frames</span>
+                <span className="font-mono-tabular text-[var(--text-primary)]">{totalFrames}</span>
               </div>
               <input
                 id="job-frames"
@@ -264,16 +240,18 @@ export default function NewJobWizardPage() {
                 step={12}
                 value={totalFrames}
                 onChange={(e) => setTotalFrames(Number(e.target.value))}
-                className="w-full accent-violet-500 cursor-pointer"
+                className="w-full accent-[var(--accent-violet)] cursor-pointer"
               />
             </div>
 
             <div>
               <div className="flex justify-between text-xs mb-1.5">
-                <label htmlFor="job-hours" className="text-[var(--text-secondary)]">
-                  Requested Deadline Window
+                <label htmlFor="job-hours" className="font-medium text-[var(--text-secondary)]">
+                  Deadline
                 </label>
-                <span className="font-mono-tabular text-cyan-300">{requestedHours.toFixed(1)}h</span>
+                <span className="font-mono-tabular text-[var(--accent-cyan)]">
+                  {requestedHours.toFixed(1)}h
+                </span>
               </div>
               <input
                 id="job-hours"
@@ -283,21 +261,23 @@ export default function NewJobWizardPage() {
                 step={0.5}
                 value={requestedHours}
                 onChange={(e) => setRequestedHours(Number(e.target.value))}
-                className="w-full accent-cyan-400 cursor-pointer"
+                className="w-full accent-[var(--accent-cyan)] cursor-pointer"
               />
             </div>
           </div>
 
           <div>
-            <span className="block text-xs text-[var(--text-secondary)] mb-2">Service Lane</span>
+            <span className="block text-xs font-medium text-[var(--text-secondary)] mb-2">
+              Priority
+            </span>
             <Tabs
               layoutId="wizard-lane-tabs"
               value={lane}
               onChange={(v) => setLane(v as ServiceLane)}
               options={[
-                { id: "STANDARD", label: "STANDARD (1.0x)" },
-                { id: "PRIORITY", label: "PRIORITY (1.35x)" },
-                { id: "RUSH", label: "RUSH (1.85x)" },
+                { id: "STANDARD", label: "Standard" },
+                { id: "PRIORITY", label: "Priority" },
+                { id: "RUSH", label: "Rush" },
               ]}
             />
           </div>
@@ -305,117 +285,89 @@ export default function NewJobWizardPage() {
 
         <div className="lg:col-span-5 space-y-4">
           {estimating || !feas || !pricing ? (
-            <LoadingSkeleton lines={6} />
+            <LoadingSkeleton lines={5} />
           ) : (
-            <>
-              <Card
-                className={
-                  feas.status === "FEASIBLE"
-                    ? "p-5 border-emerald-500/35 bg-emerald-500/8 space-y-3"
-                    : feas.status === "AT_RISK"
-                      ? "p-5 border-amber-500/35 bg-amber-500/8 space-y-3"
-                      : "p-5 border-rose-500/35 bg-rose-500/8 space-y-3"
-                }
+            <Card className="p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  {feas.status === "FEASIBLE" ? (
+                    <ShieldCheck className="h-4 w-4 text-[var(--status-healthy)]" />
+                  ) : feas.status === "AT_RISK" ? (
+                    <AlertTriangle className="h-4 w-4 text-[var(--status-warning)]" />
+                  ) : (
+                    <XCircle className="h-4 w-4 text-[var(--status-critical)]" />
+                  )}
+                  <span className="text-sm font-semibold text-[var(--text-primary)]">
+                    Feasibility
+                  </span>
+                </div>
+                <StatusBadge label={feas.status} />
+              </div>
+
+              <p className="text-xs text-[var(--text-secondary)]">{feas.explanation}</p>
+
+              <div className="grid grid-cols-3 gap-2 text-xs font-mono-tabular py-3 border-y border-[var(--border-subtle)]">
+                <div>
+                  <span className="block text-[11px] text-[var(--text-tertiary)]">Queue</span>
+                  <span>{feas.estimatedQueueWaitMinutes}m</span>
+                </div>
+                <div>
+                  <span className="block text-[11px] text-[var(--text-tertiary)]">Render</span>
+                  <span>{feas.estimatedRenderMinutes}m</span>
+                </div>
+                <div>
+                  <span className="block text-[11px] text-[var(--text-tertiary)]">Buffer</span>
+                  <span>{feas.safetyBufferMinutes}m</span>
+                </div>
+              </div>
+
+              {!feas.isFeasible && feas.recommendedLane && (
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-[var(--status-warning)]">
+                    Switch to {feas.recommendedLane}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => setLane(feas.recommendedLane!)}
+                  >
+                    Apply
+                  </Button>
+                </div>
+              )}
+
+              <div className="space-y-1.5 text-xs pt-1">
+                {pricing.lineItems.map((item) => (
+                  <div key={item.code} className="flex justify-between">
+                    <span className="text-[var(--text-secondary)]">{item.label}</span>
+                    <span className="font-mono-tabular text-[var(--text-primary)]">
+                      {formatMoneyMinor(item.amountMinor, pricing.currency)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex items-center justify-between pt-3 border-t border-[var(--border-subtle)]">
+                <span className="text-xs font-medium text-[var(--text-secondary)]">Total</span>
+                <span className="text-xl font-semibold font-mono-tabular text-[var(--text-primary)]">
+                  {formatMoneyMinor(pricing.totalMinor, pricing.currency)}
+                </span>
+              </div>
+
+              <Button
+                type="button"
+                className="w-full"
+                disabled={!canLock || submitting}
+                leftIcon={<Lock className="h-4 w-4" />}
+                onClick={handleSubmitAndSchedule}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    {feas.status === "FEASIBLE" ? (
-                      <ShieldCheck className="h-5 w-5 text-emerald-400" />
-                    ) : feas.status === "AT_RISK" ? (
-                      <AlertTriangle className="h-5 w-5 text-amber-400" />
-                    ) : (
-                      <XCircle className="h-5 w-5 text-rose-400" />
-                    )}
-                    <span className="text-sm font-bold text-white">
-                      Deadline Engine: {feas.status}
-                    </span>
-                  </div>
-                  <StatusBadge label={feas.status} />
-                </div>
-
-                <p className="text-xs leading-relaxed text-[var(--text-primary)]">
-                  {feas.explanation}
-                </p>
-
-                <div className="grid grid-cols-3 gap-2 text-[11px] font-mono-tabular pt-2 border-t border-white/10">
-                  <div>
-                    <span className="text-[var(--text-tertiary)] block">Queue Wait</span>
-                    <span>{feas.estimatedQueueWaitMinutes}m</span>
-                  </div>
-                  <div>
-                    <span className="text-[var(--text-tertiary)] block">Est. Render</span>
-                    <span>{feas.estimatedRenderMinutes}m</span>
-                  </div>
-                  <div>
-                    <span className="text-[var(--text-tertiary)] block">SLA Buffer</span>
-                    <span>{feas.safetyBufferMinutes}m</span>
-                  </div>
-                </div>
-
-                {!feas.isFeasible && feas.recommendedLane && (
-                  <div className="flex items-center justify-between pt-2 border-t border-white/10">
-                    <span className="text-xs text-amber-200">
-                      Try {feas.recommendedLane} lane to meet deadline.
-                    </span>
-                    <Button
-                      size="sm"
-                      variant="cyan"
-                      onClick={() => setLane(feas.recommendedLane!)}
-                    >
-                      Switch to {feas.recommendedLane}
-                    </Button>
-                  </div>
-                )}
-              </Card>
-
-              <Card className="p-5 space-y-4">
-                <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
-                  <div>
-                    <span className="text-xs text-[var(--text-tertiary)]">
-                      Server-Computed Quote ({pricing.currency})
-                    </span>
-                    <p className="text-sm font-semibold text-white font-mono-tabular">
-                      {pricing.estimatedGpuMinutes.toLocaleString("en-US")} est. GPU-min
-                    </p>
-                  </div>
-                  <DemoDataBadge label="SIMULATED GPU" />
-                </div>
-
-                <ul className="space-y-2 text-xs">
-                  {pricing.lineItems.map((item) => (
-                    <li key={item.code} className="flex items-center justify-between gap-2">
-                      <span className="text-[var(--text-secondary)]">{item.label}</span>
-                      <span className="font-mono-tabular text-white font-medium">
-                        {formatMoneyMinor(item.amountMinor, pricing.currency)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-
-                <div className="flex items-center justify-between rounded-[10px] bg-[var(--bg-elevated)] border border-[var(--border-default)] px-4 py-3">
-                  <span className="text-xs font-medium text-[var(--text-secondary)]">
-                    Locked Quote Total
-                  </span>
-                  <span className="text-xl font-bold font-mono-tabular text-white">
-                    {formatMoneyMinor(pricing.totalMinor, pricing.currency)}
-                  </span>
-                </div>
-
-                <Button
-                  type="button"
-                  className="w-full"
-                  disabled={!canLock || submitting}
-                  leftIcon={<Lock className="h-4 w-4" />}
-                  onClick={handleSubmitAndSchedule}
-                >
-                  {submitting
-                    ? "Locking Quote & Reserving GPUs..."
-                    : canLock
-                      ? "Accept Quote & Schedule Simulated Render"
-                      : "Impossible Deadline Blocked"}
-                </Button>
-              </Card>
-            </>
+                {submitting
+                  ? "Scheduling..."
+                  : canLock
+                    ? "Submit & Schedule"
+                    : "Deadline Not Feasible"}
+              </Button>
+            </Card>
           )}
         </div>
       </div>

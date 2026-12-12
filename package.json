@@ -7,11 +7,15 @@
     "dev": "next dev",
     "build": "next build --webpack",
     "start": "next start",
+    "prisma:generate:pg": "prisma generate --schema=prisma/postgres/schema.prisma",
+    "db:deploy:pg": "prisma migrate deploy --schema=prisma/postgres/schema.prisma",
+    "build:render": "prisma generate --schema=prisma/postgres/schema.prisma && next build --webpack",
+    "start:render": "prisma migrate deploy --schema=prisma/postgres/schema.prisma && next start -H 0.0.0.0",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "db:migrate": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
-    "test": "tsx --test --test-concurrency=1 tests/phase3/password.test.ts tests/phase3/auth-rbac.test.ts tests/phase3/tenant-isolation.test.ts tests/phase3/database-security.test.ts tests/phase4/pricing.test.ts tests/phase4/deadline.test.ts tests/phase4/scheduler-concurrency.test.ts tests/phase4/lifecycle-quotes-usage.test.ts"
+    "test": "tsx --test --test-concurrency=1 tests/phase3/password.test.ts tests/phase3/auth-rbac.test.ts tests/phase3/tenant-isolation.test.ts tests/phase3/database-security.test.ts tests/phase4/pricing.test.ts tests/phase4/deadline.test.ts tests/phase4/scheduler-concurrency.test.ts tests/phase4/lifecycle-quotes-usage.test.ts tests/phase5/billing-invoice.test.ts tests/phase5/payment-reconciliation.test.ts tests/phase5/sla-compensation.test.ts tests/phase5/security-isolation.test.ts tests/phase6/stripe-config.test.ts tests/phase6/stripe-checkout.test.ts tests/phase6/stripe-webhook-reconciliation.test.ts tests/phase7/phase7-polish.test.ts tests/phase7/deployment-readiness.test.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
@@ -27,6 +31,7 @@
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "recharts": "^2.15.3",
+    "stripe": "^23.3.0",
     "tailwind-merge": "^3.3.0",
     "zod": "^3.25.0"
   },

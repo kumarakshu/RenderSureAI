@@ -1,11 +1,13 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Card, PageHeading } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
-import { DemoDataBadge, StatusBadge } from "@/components/ui/StatusBadge";
+import { StatusBadge } from "@/components/ui/StatusBadge";
 import { LoadingSkeleton } from "@/components/ui/EmptyState";
+import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { useSessionUser } from "@/components/auth/SessionProvider";
 import { useToast } from "@/components/ui/Toast";
 
@@ -51,16 +53,12 @@ export default function DashboardSettingsPage() {
       if (!res.ok) {
         pushToast({
           tone: "error",
-          title: "Settings Update Blocked",
-          description: data?.error?.message ?? "Insufficient permissions.",
+          title: "Save failed",
+          description: data?.error?.message,
         });
         return;
       }
-      pushToast({
-        tone: "success",
-        title: "Studio Settings Saved",
-        description: "Persisted to Company table & audited.",
-      });
+      pushToast({ tone: "success", title: "Settings saved" });
       router.refresh();
     } finally {
       setSaving(false);
@@ -69,82 +67,100 @@ export default function DashboardSettingsPage() {
 
   if (loading) {
     return (
-      <div className="space-y-6 max-w-3xl">
-        <PageHeading title="Studio Settings" />
+      <div className="space-y-6 max-w-2xl">
+        <PageHeading title="Settings" />
         <LoadingSkeleton lines={5} />
       </div>
     );
   }
 
   return (
-    <div className="space-y-6 max-w-3xl">
-      <PageHeading
-        title="Studio Settings"
-        description="Configure studio profile and billing currency. Only CUSTOMER_OWNER may modify company settings."
-        badge={<DemoDataBadge label="SQLite Persisted" />}
-      />
+    <div className="space-y-6 max-w-2xl">
+      <PageHeading title="Settings" />
 
-      <Card className="p-6 space-y-4">
-        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
-          <span className="text-xs text-[var(--text-secondary)]">Your Workspace Role</span>
-          <StatusBadge label={sessionUser?.role ?? "CUSTOMER"} />
+      {/* 1. Appearance */}
+      <Card className="p-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="type-section-title text-[var(--text-primary)]">Appearance</h2>
+          <p className="text-xs text-[var(--text-secondary)]">Theme preference</p>
         </div>
+        <ThemeToggle />
+      </Card>
 
-        <form onSubmit={handleSave} className="space-y-4">
+      {/* 2. Account */}
+      <Card className="p-5 space-y-4">
+        <h2 className="type-section-title text-[var(--text-primary)]">Account</h2>
+        <form onSubmit={handleSave} className="space-y-3.5">
           <div>
-            <label htmlFor="set-company" className="block text-xs text-[var(--text-secondary)] mb-1.5">
-              Company Name
+            <label htmlFor="set-company" className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+              Studio Name
             </label>
             <input
               id="set-company"
               disabled={!canEdit}
               value={companyName}
               onChange={(e) => setCompanyName(e.target.value)}
-              className="h-10 w-full rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-inset)] px-3 text-sm text-white disabled:opacity-60"
+              className="h-9 w-full rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-solid)] px-3 text-sm text-[var(--text-primary)] disabled:opacity-60"
             />
           </div>
 
-          <div>
-            <label htmlFor="set-billing-email" className="block text-xs text-[var(--text-secondary)] mb-1.5">
-              Billing Email
-            </label>
-            <input
-              id="set-billing-email"
-              type="email"
-              disabled={!canEdit}
-              value={billingEmail}
-              onChange={(e) => setBillingEmail(e.target.value)}
-              className="h-10 w-full rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-inset)] px-3 text-sm text-white disabled:opacity-60"
-            />
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <div>
+              <label htmlFor="set-billing-email" className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+                Billing Email
+              </label>
+              <input
+                id="set-billing-email"
+                type="email"
+                disabled={!canEdit}
+                value={billingEmail}
+                onChange={(e) => setBillingEmail(e.target.value)}
+                className="h-9 w-full rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-solid)] px-3 text-sm text-[var(--text-primary)] disabled:opacity-60"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="set-curr" className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+                Currency
+              </label>
+              <select
+                id="set-curr"
+                disabled={!canEdit}
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value as "USD" | "EUR" | "GBP")}
+                className="h-9 w-full rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-solid)] px-3 text-sm text-[var(--text-primary)] disabled:opacity-60"
+              >
+                <option value="USD">USD</option>
+                <option value="EUR">EUR</option>
+                <option value="GBP">GBP</option>
+              </select>
+            </div>
           </div>
 
-          <div>
-            <label htmlFor="set-curr" className="block text-xs text-[var(--text-secondary)] mb-1.5">
-              Default Currency
-            </label>
-            <select
-              id="set-curr"
-              disabled={!canEdit}
-              value={currency}
-              onChange={(e) => setCurrency(e.target.value as "USD" | "EUR" | "GBP")}
-              className="h-10 w-full rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-inset)] px-3 text-sm text-white disabled:opacity-60"
-            >
-              <option value="USD">USD ($)</option>
-              <option value="EUR">EUR (€)</option>
-              <option value="GBP">GBP (£)</option>
-            </select>
-          </div>
-
-          {canEdit ? (
-            <Button type="submit" disabled={saving}>
-              {saving ? "Saving..." : "Save Studio Preferences"}
-            </Button>
-          ) : (
-            <p className="text-xs text-amber-300">
-              Read-only access: contact your studio owner (`CUSTOMER_OWNER`) to update company settings.
-            </p>
+          {canEdit && (
+            <div className="pt-1">
+              <Button type="submit" size="sm" disabled={saving}>
+                {saving ? "Saving..." : "Save changes"}
+              </Button>
+            </div>
           )}
         </form>
+      </Card>
+
+      {/* 3. Security */}
+      <Card className="p-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-1">
+          <h2 className="type-section-title text-[var(--text-primary)]">Security</h2>
+          <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+            <span>Role:</span>
+            <StatusBadge label={sessionUser?.role ?? "CUSTOMER"} />
+          </div>
+        </div>
+        <Link href="/dashboard/profile">
+          <Button size="sm" variant="secondary">
+            Manage Profile & Sessions
+          </Button>
+        </Link>
       </Card>
     </div>
   );

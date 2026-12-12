@@ -33,19 +33,19 @@ export function DataTable<T>({
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]",
+        "overflow-hidden rounded-[14px] glass-surface border border-[var(--border-subtle)] shadow-[var(--elevation-card)]",
         className
       )}
     >
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-left text-sm">
+        <table className="w-full border-collapse text-left text-[13px]">
           <thead>
-            <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/70">
+            <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/55">
               {columns.map((col) => (
                 <th
                   key={col.key}
                   className={cn(
-                    "px-4 py-3 type-label uppercase text-[var(--text-secondary)] whitespace-nowrap",
+                    "px-4 py-2.5 text-[11px] font-medium uppercase tracking-wider text-[var(--text-secondary)] whitespace-nowrap",
                     col.align === "right" && "text-right",
                     col.className
                   )}
@@ -61,7 +61,7 @@ export function DataTable<T>({
                 key={rowKey(row)}
                 onClick={onRowClick ? () => onRowClick(row) : undefined}
                 className={cn(
-                  "transition-colors hover:bg-[var(--bg-interactive)]/65",
+                  "transition-colors hover:bg-[var(--bg-interactive)]",
                   onRowClick && "cursor-pointer"
                 )}
               >
@@ -69,7 +69,7 @@ export function DataTable<T>({
                   <td
                     key={col.key}
                     className={cn(
-                      "px-4 py-3.5 text-[var(--text-primary)] align-middle",
+                      "px-4 py-3 text-[var(--text-primary)] align-middle",
                       col.align === "right" && "text-right",
                       col.className
                     )}

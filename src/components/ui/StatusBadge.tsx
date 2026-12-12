@@ -20,12 +20,12 @@ export type BadgeTone =
   | "neutral";
 
 const TONE_CLASSES: Record<BadgeTone, string> = {
-  healthy: "bg-emerald-500/12 text-emerald-300 border-emerald-500/25",
-  active: "bg-cyan-500/12 text-cyan-300 border-cyan-500/25",
-  reserved: "bg-violet-500/15 text-violet-300 border-violet-500/30",
-  warning: "bg-amber-500/12 text-amber-300 border-amber-500/25",
-  critical: "bg-rose-500/12 text-rose-300 border-rose-500/25",
-  neutral: "bg-slate-500/12 text-slate-300 border-slate-500/25",
+  healthy: "bg-[var(--status-healthy-bg)] text-[var(--status-healthy)] border-emerald-500/30",
+  active: "bg-[var(--accent-cyan-soft)] text-[var(--accent-cyan-bright)] border-cyan-500/30",
+  reserved: "bg-[var(--status-reserved-bg)] text-[var(--status-reserved)] border-violet-500/30",
+  warning: "bg-[var(--status-warning-bg)] text-[var(--status-warning)] border-amber-500/30",
+  critical: "bg-[var(--status-critical-bg)] text-[var(--status-critical)] border-rose-500/30",
+  neutral: "bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-default)]",
 };
 
 const TONE_ICONS: Record<BadgeTone, React.ReactNode> = {
@@ -40,23 +40,61 @@ const TONE_ICONS: Record<BadgeTone, React.ReactNode> = {
 export function inferStatusTone(status: string): BadgeTone {
   const s = status.toUpperCase();
   if (
-    ["COMPLETED", "HEALTHY", "MET", "PAID", "FEASIBLE", "SUCCEEDED", "ACCEPTED"].includes(s)
+    [
+      "COMPLETED",
+      "HEALTHY",
+      "MET",
+      "PAID",
+      "FEASIBLE",
+      "SUCCEEDED",
+      "ACCEPTED",
+      "APPLIED",
+      "APPROVED",
+      "RESOLVED",
+      "PROCESSED",
+      "READY_TEST_MODE",
+    ].includes(s)
   ) {
     return "healthy";
   }
-  if (["RENDERING", "ACTIVE_RENDER", "MONITORING", "RUSH"].includes(s)) {
+  if (["RENDERING", "ACTIVE_RENDER", "MONITORING", "RUSH", "VERIFIED_ELIGIBLE", "STRIPE_TEST", "STRIPE_TEST_MODE", "STRIPE"].includes(s)) {
     return "active";
   }
-  if (["SCHEDULED", "RESERVED", "PRIORITY", "COMPENSATED"].includes(s)) {
+  if (["SCHEDULED", "RESERVED", "PRIORITY", "COMPENSATED", "OFFLINE_DEMO", "OFFLINE_DEMO_MODE"].includes(s)) {
     return "reserved";
   }
   if (
-    ["QUEUED", "PENDING", "DEGRADED", "AT_RISK", "FEASIBLE_WITH_PRIORITY", "OPEN", "MAINTENANCE"].includes(s)
+    [
+      "QUEUED",
+      "PENDING",
+      "INITIATED",
+      "PENDING_REVIEW",
+      "DEGRADED",
+      "AT_RISK",
+      "FEASIBLE_WITH_PRIORITY",
+      "OPEN",
+      "MAINTENANCE",
+      "DRAFT",
+      "INCOMPLETE",
+    ].includes(s)
   ) {
     return "warning";
   }
   if (
-    ["FAILED", "REJECTED_INFEASIBLE", "NOT_FEASIBLE", "BREACH_DETECTED", "OFFLINE", "CANCELLED"].includes(s)
+    [
+      "FAILED",
+      "EXPIRED",
+      "BLOCKED_LIVE_KEY",
+      "REJECTED_INFEASIBLE",
+      "NOT_FEASIBLE",
+      "BREACH_DETECTED",
+      "BREACHED",
+      "OVERDUE",
+      "VOID",
+      "REJECTED",
+      "OFFLINE",
+      "CANCELLED",
+    ].includes(s)
   ) {
     return "critical";
   }

@@ -1,6 +1,17 @@
+import type { Prisma } from "@prisma/client";
 import { ensureSqliteHardened, prisma } from "@/lib/db";
 import { NotFoundError } from "@/lib/errors";
 import { requireTenantCompanyId, type AuthenticatedActor } from "@/lib/auth/rbac";
+
+export interface EmitNotificationInput {
+  userId?: string;
+  companyId: string;
+  category: "JOB" | "QUOTE" | "BILLING" | "SLA" | "SYSTEM";
+  severity: "INFO" | "SUCCESS" | "WARNING" | "CRITICAL";
+  title: string;
+  message: string;
+  actionUrl?: string;
+}
 
 export const NotificationService = {
   async listForUser(actor: AuthenticatedActor, unreadOnly = false) {
@@ -68,5 +79,53 @@ export const NotificationService = {
       },
     });
     return { updatedCount: result.count };
+  },
+
+  /**
+   * Emits a notification to a target user (or studio owner) idempotently by checking recent title+actionUrl.
+   */
+  async emitForCompany(
+    input: EmitNotificationInput,
+    txClient?: Prisma.TransactionClient
+  ) {
+    const run = async (tx: Prisma.TransactionClient) => {
+      let targetUserId = input.userId;
+      if (!targetUserId) {
+        const owner = await tx.user.findFirst({
+          where: { companyId: input.companyId, role: "CUSTOMER_OWNER", isActive: true },
+          select: { id: true },
+        });
+        if (!owner) return null;
+        targetUserId = owner.id;
+      }
+
+      const duplicate = await tx.notification.findFirst({
+        where: {
+          userId: targetUserId,
+          companyId: input.companyId,
+          title: input.title,
+          actionUrl: input.actionUrl ?? null,
+        },
+      });
+      if (duplicate) return duplicate;
+
+      return tx.notification.create({
+        data: {
+          userId: targetUserId,
+          companyId: input.companyId,
+          category: input.category,
+          severity: input.severity,
+          title: input.title,
+          message: input.message,
+          actionUrl: input.actionUrl ?? null,
+        },
+      });
+    };
+
+    if (txClient) {
+      return run(txClient);
+    }
+    await ensureSqliteHardened();
+    return prisma.$transaction(run);
   },
 };

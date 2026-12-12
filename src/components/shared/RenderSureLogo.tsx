@@ -13,7 +13,7 @@ export function RenderSureLogo({
 }) {
   const content = (
     <span className={cn("inline-flex items-center gap-2.5 select-none", className)}>
-      <span className="relative flex h-8 w-8 items-center justify-center rounded-[9px] border border-violet-400/35 bg-gradient-to-br from-violet-600/30 via-[#0D1323] to-cyan-500/25 shadow-[0_0_20px_-4px_rgba(124,58,237,0.6)]">
+      <span className="relative flex h-8 w-8 items-center justify-center rounded-[9px] border border-violet-500/35 bg-gradient-to-br from-[#6D5CE8] to-[#0EA5B7] shadow-sm">
         <svg
           width="18"
           height="18"

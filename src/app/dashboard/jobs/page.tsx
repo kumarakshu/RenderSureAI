@@ -6,38 +6,26 @@ import { Plus } from "lucide-react";
 import { PageHeading } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { DataTable, type DataTableColumn } from "@/components/ui/DataTable";
-import { DemoDataBadge, StatusBadge } from "@/components/ui/StatusBadge";
+import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ProgressBar } from "@/components/ui/MetricCard";
 import { Tabs } from "@/components/ui/Tabs";
 import { SearchInput } from "@/components/ui/SearchInput";
 import { EmptyState, LoadingSkeleton } from "@/components/ui/EmptyState";
-import { formatMoneyMinor, type SupportedCurrency } from "@/lib/utils/format";
 
 interface JobRow {
   id: string;
   jobCode: string;
   title: string;
-  engine: string;
-  resolutionWidth: number;
-  resolutionHeight: number;
-  samplesPerFrame: number;
   totalFrames: number;
   completedFrames: number;
-  lane: string;
   status: string;
-  assignedClusterCode: string | null;
-  queuePosition: number | null;
-  quotes: Array<{
-    totalMinor: number;
-    currency: string;
-  }>;
+  promisedDeliveryAt: string | null;
 }
 
 export default function DashboardJobsPage() {
   const [jobs, setJobs] = useState<JobRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState("ALL");
-  const [lane, setLane] = useState("ALL");
   const [query, setQuery] = useState("");
 
   useEffect(() => {
@@ -55,55 +43,31 @@ export default function DashboardJobsPage() {
         tab === "ALL" ||
         (tab === "ACTIVE" && ["RENDERING", "SCHEDULED", "QUEUED"].includes(j.status)) ||
         j.status === tab;
-      const okLane = lane === "ALL" || j.lane === lane;
       const okQuery =
         !query.trim() ||
         j.title.toLowerCase().includes(query.toLowerCase()) ||
         j.jobCode.toLowerCase().includes(query.toLowerCase());
-      return okTab && okLane && okQuery;
+      return okTab && okQuery;
     });
-  }, [jobs, tab, lane, query]);
+  }, [jobs, tab, query]);
 
   const columns: DataTableColumn<JobRow>[] = [
     {
-      key: "code",
+      key: "job",
       header: "Job",
       render: (r) => (
         <div>
-          <Link href={`/dashboard/jobs/${r.id}`} className="font-semibold text-white hover:text-cyan-300">
+          <Link
+            href={`/dashboard/jobs/${r.id}`}
+            className="font-medium text-[var(--text-primary)] hover:text-[var(--accent-violet)]"
+          >
             {r.title}
           </Link>
-          <span className="block text-xs font-mono-tabular text-[var(--text-tertiary)]">
-            {r.jobCode} · {r.engine} · {r.resolutionWidth}×{r.resolutionHeight} · {r.samplesPerFrame} spp
+          <span className="block text-[11px] font-mono-tabular text-[var(--text-tertiary)]">
+            {r.jobCode}
           </span>
         </div>
       ),
-    },
-    { key: "lane", header: "Lane", render: (r) => <StatusBadge label={r.lane} /> },
-    {
-      key: "cluster",
-      header: "Cluster / Queue",
-      render: (r) => (
-        <span className="font-mono-tabular text-xs text-cyan-300">
-          {r.assignedClusterCode ?? "Unassigned"}
-          {r.queuePosition ? ` · #${r.queuePosition}` : ""}
-        </span>
-      ),
-    },
-    {
-      key: "progress",
-      header: "Frames (Simulated)",
-      render: (r) => {
-        const pct = Math.round((r.completedFrames / Math.max(1, r.totalFrames)) * 100);
-        return (
-          <div className="w-32 space-y-1">
-            <ProgressBar value={pct} tone={r.status === "COMPLETED" ? "healthy" : "cyan"} />
-            <span className="text-[11px] font-mono-tabular text-[var(--text-secondary)]">
-              {r.completedFrames}/{r.totalFrames} ({pct}%)
-            </span>
-          </div>
-        );
-      },
     },
     {
       key: "status",
@@ -111,73 +75,90 @@ export default function DashboardJobsPage() {
       render: (r) => <StatusBadge label={r.status} pulse={r.status === "RENDERING"} />,
     },
     {
-      key: "quote",
-      header: "Quote",
-      align: "right",
+      key: "progress",
+      header: "Progress",
       render: (r) => {
-        const q = r.quotes[0];
+        const pct = Math.round((r.completedFrames / Math.max(1, r.totalFrames)) * 100);
         return (
-          <span className="font-mono-tabular font-semibold">
-            {q ? formatMoneyMinor(q.totalMinor, q.currency as SupportedCurrency) : "—"}
-          </span>
+          <div className="w-28 flex items-center gap-2">
+            <ProgressBar value={pct} tone={r.status === "COMPLETED" ? "healthy" : "cyan"} />
+            <span className="text-[11px] font-mono-tabular text-[var(--text-secondary)]">
+              {pct}%
+            </span>
+          </div>
         );
       },
+    },
+    {
+      key: "deadline",
+      header: "Deadline",
+      render: (r) => (
+        <span className="font-mono-tabular text-xs text-[var(--text-secondary)]">
+          {r.promisedDeliveryAt
+            ? new Date(r.promisedDeliveryAt).toLocaleString([], {
+                month: "short",
+                day: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+              })
+            : "—"}
+        </span>
+      ),
+    },
+    {
+      key: "action",
+      header: "Action",
+      align: "right",
+      render: (r) => (
+        <Link
+          href={`/dashboard/jobs/${r.id}`}
+          className="text-xs font-medium text-[var(--accent-violet)] hover:underline"
+        >
+          View
+        </Link>
+      ),
     },
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeading
-        title="Rendering Jobs"
-        description="Tenant-scoped rendering jobs persisted in SQLite with local GPU simulation tracking."
-        badge={<DemoDataBadge label="SIMULATED GPU · DB LIVE" />}
+        title="Jobs"
         actions={
           <Link href="/dashboard/jobs/new">
-            <Button leftIcon={<Plus className="h-4 w-4" />}>New Rendering Job</Button>
+            <Button size="sm" leftIcon={<Plus className="h-3.5 w-3.5" />}>
+              New Job
+            </Button>
           </Link>
         }
       />
 
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap items-center gap-3">
-          <Tabs
-            layoutId="jobs-status-tabs"
-            value={tab}
-            onChange={setTab}
-            options={[
-              { id: "ALL", label: "All", badge: jobs.length },
-              {
-                id: "ACTIVE",
-                label: "Active",
-                badge: jobs.filter((j) =>
-                  ["RENDERING", "SCHEDULED", "QUEUED"].includes(j.status)
-                ).length,
-              },
-              {
-                id: "COMPLETED",
-                label: "Completed",
-                badge: jobs.filter((j) => j.status === "COMPLETED").length,
-              },
-            ]}
-          />
-          <select
-            aria-label="Filter by service lane"
-            value={lane}
-            onChange={(e) => setLane(e.target.value)}
-            className="h-9 rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 text-xs text-white"
-          >
-            <option value="ALL">All Lanes</option>
-            <option value="STANDARD">STANDARD</option>
-            <option value="PRIORITY">PRIORITY</option>
-            <option value="RUSH">RUSH</option>
-          </select>
-        </div>
-
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <Tabs
+          layoutId="jobs-status-tabs"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { id: "ALL", label: "All", badge: jobs.length },
+            {
+              id: "ACTIVE",
+              label: "Active",
+              badge: jobs.filter((j) =>
+                ["RENDERING", "SCHEDULED", "QUEUED"].includes(j.status)
+              ).length,
+            },
+            {
+              id: "COMPLETED",
+              label: "Completed",
+              badge: jobs.filter((j) => j.status === "COMPLETED").length,
+            },
+          ]}
+        />
         <SearchInput
           value={query}
           onChange={setQuery}
-          placeholder="Search job title or code..."
-          className="w-full lg:w-64"
+          placeholder="Search jobs..."
+          className="w-full sm:w-56"
         />
       </div>
 
@@ -190,11 +171,18 @@ export default function DashboardJobsPage() {
           rowKey={(r) => r.id}
           emptyState={
             <EmptyState
-              title="No matching rendering jobs"
-              description="Create a new rendering job or reset filters."
+              title="No jobs found"
+              description="Create a job or clear filters."
               action={
-                <Button variant="secondary" onClick={() => { setTab("ALL"); setLane("ALL"); setQuery(""); }}>
-                  Reset Filters
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    setTab("ALL");
+                    setQuery("");
+                  }}
+                >
+                  Reset
                 </Button>
               }
             />

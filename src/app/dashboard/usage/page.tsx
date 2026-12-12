@@ -7,7 +7,7 @@ import { MetricCard } from "@/components/ui/MetricCard";
 import { DataTable, type DataTableColumn } from "@/components/ui/DataTable";
 import { DemoDataBadge, StatusBadge } from "@/components/ui/StatusBadge";
 import { EmptyState, LoadingSkeleton } from "@/components/ui/EmptyState";
-import { UsageAreaChart } from "@/components/charts/RenderCharts";
+import { RealUsageComparisonChart } from "@/components/charts/RenderCharts";
 import { formatMoneyMinor, type SupportedCurrency } from "@/lib/utils/format";
 
 interface UsageRow {
@@ -22,12 +22,21 @@ interface UsageRow {
   gpuResource: { nodeCode: string };
 }
 
+interface UsageJobSummary {
+  id: string;
+  jobCode: string;
+  title: string;
+  estimatedGpuMinutes: number;
+  actualGpuMinutes: number;
+}
+
 interface UsageSummaryResponse {
   totalEstimatedGpuMinutes: number;
   totalActualSimulatedMinutes: number;
   retryComputeMinutes: number;
   totalSimulatedCostMinor: number;
   currency: SupportedCurrency;
+  jobs: UsageJobSummary[];
   usages: UsageRow[];
 }
 
@@ -138,10 +147,24 @@ export default function DashboardUsagePage() {
 
           <Card className="p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="type-section-title text-white">Lane Throughput Distribution (Preview Chart)</h2>
-              <DemoDataBadge label="Chart Preview" />
+              <h2 className="type-section-title text-white">Estimated vs. Actual Simulated GPU-Minutes by Job</h2>
+              <DemoDataBadge label="LOCAL SIMULATION · DB LIVE" />
             </div>
-            <UsageAreaChart height={240} />
+            {summary.jobs.length > 0 ? (
+              <RealUsageComparisonChart
+                height={240}
+                data={summary.jobs.slice(0, 10).map((j) => ({
+                  jobCode: j.jobCode,
+                  estimatedMinutes: j.estimatedGpuMinutes,
+                  actualMinutes: j.actualGpuMinutes,
+                }))}
+              />
+            ) : (
+              <EmptyState
+                title="No jobs recorded yet"
+                description="Create and run a simulated rendering job to compare estimated vs actual compute."
+              />
+            )}
           </Card>
         </>
       )}

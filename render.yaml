@@ -1,0 +1,42 @@
+# Render Blueprint for RenderSure AI (Next.js Node.js Web Service + PostgreSQL)
+# Review plan tiers and region before applying in Render Dashboard -> Blueprints.
+
+databases:
+  - name: rendersure-postgres
+    databaseName: rendersure
+    user: rendersure
+    plan: free
+    region: oregon
+
+services:
+  - type: web
+    name: rendersure-ai
+    runtime: node
+    plan: free
+    region: oregon
+    buildCommand: npm ci --include=dev && npm run build:render
+    startCommand: npm run start:render
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: rendersure-postgres
+          property: connectionString
+      - key: APP_URL
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: LOCAL_DEMO_SECRET
+        generateValue: true
+      - key: PAYMENT_MODE
+        value: OFFLINE_DEMO
+      - key: STRIPE_MODE
+        value: test
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false

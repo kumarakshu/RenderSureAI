@@ -48,7 +48,7 @@ export function Modal({
             animate="visible"
             exit="exit"
             onClick={onClose}
-            className="fixed inset-0 bg-[#04060D]/80 backdrop-blur-sm"
+            className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm"
           />
           <motion.div
             variants={modalTransition}

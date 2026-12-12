@@ -1,82 +1,141 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { Cpu, FlaskConical, RefreshCw, ShieldAlert, Zap } from "lucide-react";
 import { Card, PageHeading } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
-import { DemoDataBadge } from "@/components/ui/StatusBadge";
+import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 
-const SCENARIOS = [
+type ScenarioCode =
+  | "PEAK_SURGE_TEST"
+  | "GPU_FAILURE_RECOVERY"
+  | "SLA_BREACH_CREDIT"
+  | "RESET_DEMO_STATE";
+
+const SCENARIOS: Array<{
+  code: ScenarioCode;
+  title: string;
+  desc: string;
+  icon: React.ReactNode;
+}> = [
   {
     code: "PEAK_SURGE_TEST",
-    title: "Peak Cluster Utilization Surge (92%)",
-    desc: "Simulates high queue congestion so dynamic pricing surge multipliers and PRIORITY upgrades trigger visibly.",
-    icon: <Zap className="h-5 w-5 text-amber-300" />,
+    title: "Peak Surge Test",
+    desc: "Raise simulated CLUSTER-A utilization.",
+    icon: <Zap className="h-4 w-4 text-[var(--status-warning)]" />,
   },
   {
     code: "GPU_FAILURE_RECOVERY",
-    title: "Simulated GPU Node Crash & Failover",
-    desc: "Marks a rendering node DEGRADED mid-job and demonstrates automatic frame batch retry on healthy capacity.",
-    icon: <Cpu className="h-5 w-5 text-rose-300" />,
+    title: "GPU Failure Recovery",
+    desc: "Mark one simulated node DEGRADED.",
+    icon: <Cpu className="h-4 w-4 text-[var(--status-critical)]" />,
   },
   {
     code: "SLA_BREACH_CREDIT",
-    title: "SLA Breach Detection & Verified Credit",
-    desc: "Advances job delay past grace buffer, opens SLACase, and calculates tiered policy compensation.",
-    icon: <ShieldAlert className="h-5 w-5 text-violet-300" />,
+    title: "SLA Breach Credit",
+    desc: "Create a simulated breach & pending credit.",
+    icon: <ShieldAlert className="h-4 w-4 text-[var(--accent-violet)]" />,
   },
   {
     code: "RESET_DEMO_STATE",
-    title: "Reset Local Demo Seed",
-    desc: "Restores default 3 clusters, 64 simulated GPUs, sample studio jobs, and reconciled invoices.",
-    icon: <RefreshCw className="h-5 w-5 text-cyan-300" />,
+    title: "Reset Demo State",
+    desc: "Restore clusters to HEALTHY / AVAILABLE.",
+    icon: <RefreshCw className="h-4 w-4 text-[var(--accent-cyan)]" />,
   },
 ];
 
 export default function AdminDemoCenterPage() {
   const { pushToast } = useToast();
+  const [confirmScenario, setConfirmScenario] = useState<(typeof SCENARIOS)[number] | null>(null);
+  const [busyCode, setBusyCode] = useState<ScenarioCode | null>(null);
+  const [lastResult, setLastResult] = useState<string | null>(null);
+
+  const runConfirmedScenario = async () => {
+    if (!confirmScenario) return;
+    const { code, title } = confirmScenario;
+    setBusyCode(code);
+    try {
+      const res = await fetch("/api/admin/demo-center", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scenarioCode: code }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        pushToast({
+          tone: "error",
+          title: `Failed: ${title}`,
+          description: json?.error?.message,
+        });
+        return;
+      }
+      setLastResult(json.summary);
+      pushToast({ tone: "success", title, description: json.summary });
+      setConfirmScenario(null);
+    } finally {
+      setBusyCode(null);
+    }
+  };
 
   return (
     <div className="space-y-6">
-      <PageHeading
-        title="Enterprise Demo Center"
-        description="Trigger deterministic offline infrastructure, Stripe webhook, and SLA recovery scenarios."
-        badge={<DemoDataBadge label="Zero-Cost Simulation Controls" />}
-      />
+      <PageHeading title="Demo Center" />
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      {lastResult && (
+        <Card className="px-4 py-3 text-xs text-[var(--status-healthy)]">
+          {lastResult}
+        </Card>
+      )}
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {SCENARIOS.map((s) => (
-          <Card key={s.code} interactive className="p-6 flex flex-col justify-between gap-4">
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-default)]">
-                  {s.icon}
-                </span>
-                <span className="font-mono-tabular text-[11px] text-[var(--text-tertiary)]">
-                  {s.code}
-                </span>
+          <Card key={s.code} className="p-5 flex items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[var(--bg-elevated)]">
+                {s.icon}
+              </span>
+              <div>
+                <h3 className="text-sm font-semibold text-[var(--text-primary)]">{s.title}</h3>
+                <p className="text-xs text-[var(--text-secondary)] mt-0.5">{s.desc}</p>
               </div>
-              <h3 className="text-base font-semibold text-white pt-1">{s.title}</h3>
-              <p className="text-xs leading-relaxed text-[var(--text-secondary)]">{s.desc}</p>
             </div>
             <Button
-              variant="secondary"
               size="sm"
+              variant="secondary"
+              disabled={busyCode !== null}
               leftIcon={<FlaskConical className="h-3.5 w-3.5" />}
-              onClick={() =>
-                pushToast({
-                  tone: "info",
-                  title: `Scenario Triggered (Preview): ${s.title}`,
-                  description: "Full database mutation connects via DemoControlService in Phase 7.",
-                })
-              }
+              onClick={() => setConfirmScenario(s)}
             >
-              Run Scenario Preview
+              Run
             </Button>
           </Card>
         ))}
       </div>
+
+      <Modal
+        open={Boolean(confirmScenario)}
+        onClose={() => setConfirmScenario(null)}
+        title={`Confirm ${confirmScenario?.title ?? "Action"}`}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setConfirmScenario(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              disabled={busyCode !== null}
+              onClick={() => void runConfirmedScenario()}
+            >
+              {busyCode ? "Running..." : "Confirm & Run"}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-xs text-[var(--text-secondary)]">
+          {confirmScenario?.desc} This executes locally against SQLite and records an audit event.
+        </p>
+      </Modal>
     </div>
   );
 }

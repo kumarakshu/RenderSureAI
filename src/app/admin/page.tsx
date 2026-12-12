@@ -2,20 +2,19 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Activity, Cpu, FlaskConical, Layers, ListChecks, ShieldCheck, Zap } from "lucide-react";
+import { Activity, Cpu, FlaskConical, ListChecks, Receipt, Zap } from "lucide-react";
 import { Card, PageHeading } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { MetricCard, ProgressBar } from "@/components/ui/MetricCard";
-import { DemoDataBadge, OpsConsoleBadge, StatusBadge } from "@/components/ui/StatusBadge";
+import { StatusBadge } from "@/components/ui/StatusBadge";
 import { DataTable, type DataTableColumn } from "@/components/ui/DataTable";
 import { LoadingSkeleton } from "@/components/ui/EmptyState";
 import { useToast } from "@/components/ui/Toast";
+import { formatMoneyMinor } from "@/lib/utils/format";
 
 interface AdminCapacityResponse {
   totalNodes: number;
   availableNodes: number;
-  activeNodes: number;
-  reservedNodes: number;
   utilizationPct: number;
   queueDepthJobs: number;
   activeJobsCount: number;
@@ -23,10 +22,8 @@ interface AdminCapacityResponse {
     id: string;
     code: string;
     name: string;
-    gpuModel: string;
     totalNodes: number;
     availableNodes: number;
-    activeNodes: number;
     utilizationPct: number;
     healthStatus: string;
   }>;
@@ -39,28 +36,44 @@ interface AdminQueueJob {
   lane: string;
   status: string;
   assignedClusterCode: string | null;
-  queuePosition: number | null;
-  priorityScore: number;
-  promisedDeliveryAt: string | null;
   company: { name: string };
+}
+
+interface RecentAlertRow {
+  id: string;
+  action: string;
+  entityType: string;
+  createdAt: string;
 }
 
 export function AdminOverviewView() {
   const { pushToast } = useToast();
   const [capacity, setCapacity] = useState<AdminCapacityResponse | null>(null);
   const [queue, setQueue] = useState<AdminQueueJob[]>([]);
+  const [outstandingMinor, setOutstandingMinor] = useState(0);
+  const [alerts, setAlerts] = useState<RecentAlertRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [ticking, setTicking] = useState(false);
 
   const loadData = async () => {
-    const [capRes, qRes] = await Promise.all([
+    const [capRes, qRes, billRes, logRes] = await Promise.all([
       fetch("/api/admin/infrastructure/capacity", { cache: "no-store" }),
       fetch("/api/admin/rendering/queue", { cache: "no-store" }),
+      fetch("/api/admin/billing/summary", { cache: "no-store" }),
+      fetch("/api/admin/audit-logs", { cache: "no-store" }),
     ]);
     if (capRes.ok) setCapacity(await capRes.json());
     if (qRes.ok) {
       const qData = await qRes.json();
       setQueue(qData.queue ?? []);
+    }
+    if (billRes.ok) {
+      const bData = await billRes.json();
+      setOutstandingMinor(bData.metrics?.outstandingMinor ?? 0);
+    }
+    if (logRes.ok) {
+      const lData = await logRes.json();
+      setAlerts((lData.logs ?? []).slice(0, 5));
     }
     setLoading(false);
   };
@@ -74,11 +87,19 @@ export function AdminOverviewView() {
       fetch("/api/admin/rendering/queue", { cache: "no-store" }).then((r) =>
         r.ok ? r.json() : null
       ),
+      fetch("/api/admin/billing/summary", { cache: "no-store" }).then((r) =>
+        r.ok ? r.json() : null
+      ),
+      fetch("/api/admin/audit-logs", { cache: "no-store" }).then((r) =>
+        r.ok ? r.json() : null
+      ),
     ])
-      .then(([capData, qData]) => {
+      .then(([capData, qData, billData, logData]) => {
         if (!active) return;
         if (capData) setCapacity(capData);
         if (qData?.queue) setQueue(qData.queue);
+        if (billData?.metrics) setOutstandingMinor(billData.metrics.outstandingMinor ?? 0);
+        if (logData?.logs) setAlerts(logData.logs.slice(0, 5));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -100,8 +121,7 @@ export function AdminOverviewView() {
       if (res.ok) {
         pushToast({
           tone: "success",
-          title: `Simulator Tick Processed (${data.processedCount} job(s))`,
-          description: "Simulated GPU execution & reservations updated in SQLite.",
+          title: `Processed ${data.processedCount} job(s)`,
         });
         await loadData();
       }
@@ -112,23 +132,14 @@ export function AdminOverviewView() {
 
   const queueColumns: DataTableColumn<AdminQueueJob>[] = [
     {
-      key: "pos",
-      header: "Pos",
-      render: (r) => (
-        <span className="font-mono-tabular text-xs font-bold text-cyan-300">
-          #{r.queuePosition ?? "—"}
-        </span>
-      ),
-    },
-    {
-      key: "code",
-      header: "Job / Studio",
+      key: "job",
+      header: "Job",
       render: (r) => (
         <div>
-          <span className="font-mono-tabular text-xs font-semibold text-white block">
-            {r.jobCode} · {r.title}
+          <span className="font-medium text-[var(--text-primary)] block">{r.title}</span>
+          <span className="font-mono-tabular text-[11px] text-[var(--text-tertiary)]">
+            {r.jobCode} · {r.company.name}
           </span>
-          <span className="text-[11px] text-[var(--text-tertiary)]">{r.company.name}</span>
         </div>
       ),
     },
@@ -137,20 +148,15 @@ export function AdminOverviewView() {
       key: "cluster",
       header: "Cluster",
       render: (r) => (
-        <span className="font-mono-tabular text-xs text-cyan-300">
+        <span className="font-mono-tabular text-xs text-[var(--text-secondary)]">
           {r.assignedClusterCode ?? "Pending"}
         </span>
       ),
     },
     {
-      key: "score",
-      header: "Priority Score",
-      align: "right",
-      render: (r) => <span className="font-mono-tabular text-xs">{r.priorityScore}</span>,
-    },
-    {
       key: "status",
-      header: "State",
+      header: "Status",
+      align: "right",
       render: (r) => <StatusBadge label={r.status} pulse={r.status === "RENDERING"} />,
     },
   ];
@@ -158,26 +164,20 @@ export function AdminOverviewView() {
   return (
     <div className="space-y-6">
       <PageHeading
-        title="Enterprise Infrastructure Overview"
-        description="Live SQLite GPU capacity simulation, priority queue scheduling, and cluster telemetry."
-        badge={
-          <div className="flex items-center gap-2">
-            <OpsConsoleBadge />
-            <DemoDataBadge label="SIMULATED GPU · DB LIVE" />
-          </div>
-        }
+        title="Overview"
         actions={
           <div className="flex flex-wrap gap-2">
             <Button
-              variant="cyan"
+              size="sm"
+              variant="secondary"
               disabled={ticking}
-              leftIcon={<Zap className="h-4 w-4" />}
+              leftIcon={<Zap className="h-3.5 w-3.5" />}
               onClick={handleGlobalTick}
             >
-              {ticking ? "Simulating..." : "Run Simulator Tick"}
+              {ticking ? "Simulating..." : "Run Tick"}
             </Button>
             <Link href="/admin/demo-center">
-              <Button variant="secondary" leftIcon={<FlaskConical className="h-4 w-4" />}>
+              <Button size="sm" variant="primary" leftIcon={<FlaskConical className="h-3.5 w-3.5" />}>
                 Demo Center
               </Button>
             </Link>
@@ -186,100 +186,100 @@ export function AdminOverviewView() {
       />
 
       {loading || !capacity ? (
-        <LoadingSkeleton lines={6} />
+        <LoadingSkeleton lines={5} />
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-            <MetricCard
-              label="Total GPU Capacity"
-              numericValue={capacity.totalNodes}
-              suffix=" GPUs"
-              subtitle="SIMULATED HARDWARE"
-              icon={<Cpu className="h-4 w-4" />}
-            />
-            <MetricCard
-              label="Available Capacity"
-              numericValue={capacity.availableNodes}
-              suffix=" GPUs"
-              delta={`${100 - capacity.utilizationPct}% free`}
-              deltaTone="positive"
-              subtitle="Instant scheduling pool"
-              icon={<Activity className="h-4 w-4" />}
-            />
-            <MetricCard
-              label="Reserved Capacity"
-              numericValue={capacity.reservedNodes}
-              suffix=" GPUs"
-              subtitle="Atomic slot locks"
-              icon={<Layers className="h-4 w-4" />}
-            />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <MetricCard
               label="Active Jobs"
               numericValue={capacity.activeJobsCount}
-              delta={`${capacity.activeNodes} GPUs busy`}
-              deltaTone="neutral"
-              subtitle="Currently rendering"
               icon={<Zap className="h-4 w-4" />}
             />
             <MetricCard
-              label="Queue Length"
+              label="Queue"
               numericValue={capacity.queueDepthJobs}
-              subtitle="Scheduled & queued"
               icon={<ListChecks className="h-4 w-4" />}
             />
             <MetricCard
-              label="Utilization"
+              label="GPU Utilization"
               numericValue={capacity.utilizationPct}
               suffix="%"
-              subtitle="Weighted cluster load"
-              icon={<ShieldCheck className="h-4 w-4" />}
+              subtitle="Simulated"
+              icon={<Cpu className="h-4 w-4" />}
+            />
+            <MetricCard
+              label="Outstanding Invoices"
+              value={formatMoneyMinor(outstandingMinor)}
+              icon={<Receipt className="h-4 w-4" />}
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            {capacity.clusters.map((c) => (
-              <Card key={c.id} className="p-5 space-y-4">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-semibold text-white">{c.name}</h3>
-                    <p className="text-xs text-[var(--text-tertiary)]">
-                      {c.gpuModel} · {c.totalNodes} Simulated GPUs
-                    </p>
-                  </div>
-                  <StatusBadge label={c.healthStatus} pulse={c.healthStatus === "HEALTHY"} />
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <div className="lg:col-span-8 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="type-section-title text-[var(--text-primary)]">
+                  Live Jobs ({queue.length})
+                </h2>
+                <Link href="/admin/jobs" className="text-xs text-[var(--accent-violet)] hover:underline">
+                  All jobs
+                </Link>
+              </div>
+              <DataTable columns={queueColumns} rows={queue.slice(0, 6)} rowKey={(r) => r.id} />
+            </div>
+
+            <div className="lg:col-span-4 space-y-5">
+              <Card className="p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="type-section-title text-[var(--text-primary)]">GPU Clusters</h2>
+                  <Link href="/admin/clusters" className="text-xs text-[var(--accent-violet)] hover:underline">
+                    Manage
+                  </Link>
                 </div>
-                <ProgressBar
-                  value={c.utilizationPct}
-                  label="Simulated Utilization"
-                  showPercent
-                  tone={c.healthStatus === "DEGRADED" ? "warning" : "cyan"}
-                />
-                <div className="grid grid-cols-3 gap-2 text-xs font-mono-tabular">
-                  <div className="rounded-lg bg-[var(--bg-inset)] p-2 border border-[var(--border-subtle)]">
-                    <span className="block text-[10px] text-[var(--text-tertiary)]">TOTAL</span>
-                    <span className="text-white font-semibold">{c.totalNodes}</span>
-                  </div>
-                  <div className="rounded-lg bg-[var(--bg-inset)] p-2 border border-[var(--border-subtle)]">
-                    <span className="block text-[10px] text-[var(--text-tertiary)]">FREE</span>
-                    <span className="text-emerald-300 font-semibold">{c.availableNodes}</span>
-                  </div>
-                  <div className="rounded-lg bg-[var(--bg-inset)] p-2 border border-[var(--border-subtle)]">
-                    <span className="block text-[10px] text-[var(--text-tertiary)]">ACTIVE</span>
-                    <span className="text-cyan-300 font-semibold">{c.activeNodes}</span>
-                  </div>
+                <div className="space-y-2.5">
+                  {capacity.clusters.map((c) => (
+                    <div key={c.id} className="space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-medium text-[var(--text-primary)]">{c.code}</span>
+                        <StatusBadge label={c.healthStatus} />
+                      </div>
+                      <ProgressBar value={c.utilizationPct} tone="violet" />
+                    </div>
+                  ))}
                 </div>
               </Card>
-            ))}
-          </div>
 
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="type-section-title text-white">Priority Queue ({queue.length})</h2>
-              <Link href="/admin/queue" className="text-xs text-cyan-300 hover:underline">
-                Full Queue Controls →
-              </Link>
+              <Card className="p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="type-section-title text-[var(--text-primary)]">Recent Alerts</h2>
+                  <Link href="/admin/audit-logs" className="text-xs text-[var(--accent-violet)] hover:underline">
+                    Logs
+                  </Link>
+                </div>
+                <div className="space-y-2">
+                  {alerts.length === 0 ? (
+                    <p className="text-xs text-[var(--text-tertiary)]">No recent events.</p>
+                  ) : (
+                    alerts.map((a) => (
+                      <div
+                        key={a.id}
+                        className="flex items-center justify-between gap-2 text-xs py-1 border-b last:border-b-0 border-[var(--border-subtle)]"
+                      >
+                        <span className="inline-flex items-center gap-1.5 text-[var(--text-primary)] truncate">
+                          <Activity className="h-3 w-3 text-[var(--accent-violet)] shrink-0" />
+                          <span className="truncate">{a.action}</span>
+                        </span>
+                        <span className="font-mono-tabular text-[11px] text-[var(--text-tertiary)] shrink-0">
+                          {new Date(a.createdAt).toLocaleTimeString([], {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </Card>
             </div>
-            <DataTable columns={queueColumns} rows={queue} rowKey={(r) => r.id} />
           </div>
         </>
       )}

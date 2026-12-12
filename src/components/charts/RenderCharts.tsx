@@ -18,10 +18,10 @@ import {
 import { DEMO_CLUSTERS, DEMO_USAGE_TIMESERIES } from "@/lib/demo/mock-data";
 
 const TOOLTIP_STYLE = {
-  backgroundColor: "#141C32",
-  borderColor: "rgba(148, 163, 184, 0.25)",
+  backgroundColor: "var(--bg-surface)",
+  borderColor: "var(--border-default)",
   borderRadius: "10px",
-  color: "#F8FAFC",
+  color: "var(--text-primary)",
   fontSize: "12px",
 };
 
@@ -134,6 +134,96 @@ export function SpendByLaneChart({ height = 220 }: { height?: number }) {
           </Pie>
           <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v) => `${v}%`} />
         </PieChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+export interface SLATrendDatum {
+  date: string;
+  met: number;
+  atRisk: number;
+  breached: number;
+}
+
+export function SLATrendChart({
+  data,
+  height = 240,
+}: {
+  data: SLATrendDatum[];
+  height?: number;
+}) {
+  return (
+    <div style={{ width: "100%", height }}>
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={data} margin={{ top: 10, right: 10, left: -16, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.1)" vertical={false} />
+          <XAxis dataKey="date" stroke="#64748B" fontSize={11} tickLine={false} axisLine={false} />
+          <YAxis allowDecimals={false} stroke="#64748B" fontSize={11} tickLine={false} axisLine={false} />
+          <Tooltip contentStyle={TOOLTIP_STYLE} />
+          <Bar dataKey="met" name="Met SLA" stackId="sla" fill="#10B981" />
+          <Bar dataKey="atRisk" name="At Risk" stackId="sla" fill="#F59E0B" />
+          <Bar dataKey="breached" name="Breached" stackId="sla" fill="#F43F5E" radius={[4, 4, 0, 0]} />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+export interface LaneComplianceDatum {
+  lane: string;
+  total: number;
+  met: number;
+  breached: number;
+  compliancePct: number;
+}
+
+export function LaneComplianceChart({
+  data,
+  height = 220,
+}: {
+  data: LaneComplianceDatum[];
+  height?: number;
+}) {
+  return (
+    <div style={{ width: "100%", height }}>
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={data} margin={{ top: 10, right: 10, left: -16, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.1)" vertical={false} />
+          <XAxis dataKey="lane" stroke="#64748B" fontSize={11} tickLine={false} axisLine={false} />
+          <YAxis domain={[0, 100]} stroke="#64748B" fontSize={11} tickLine={false} axisLine={false} />
+          <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v) => `${v}%`} />
+          <Bar dataKey="compliancePct" name="Compliance %" fill="#7C3AED" radius={[4, 4, 0, 0]} />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+export interface UsageJobBarDatum {
+  jobCode: string;
+  estimatedMinutes: number;
+  actualMinutes: number;
+}
+
+export function RealUsageComparisonChart({
+  data,
+  height = 240,
+}: {
+  data: UsageJobBarDatum[];
+  height?: number;
+}) {
+  return (
+    <div style={{ width: "100%", height }}>
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={data} margin={{ top: 10, right: 10, left: -12, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.1)" vertical={false} />
+          <XAxis dataKey="jobCode" stroke="#64748B" fontSize={11} tickLine={false} axisLine={false} />
+          <YAxis stroke="#64748B" fontSize={11} tickLine={false} axisLine={false} />
+          <Tooltip contentStyle={TOOLTIP_STYLE} />
+          <Bar dataKey="estimatedMinutes" name="Estimated GPU-min" fill="#7C3AED" radius={[4, 4, 0, 0]} />
+          <Bar dataKey="actualMinutes" name="Actual Simulated GPU-min" fill="#06B6D4" radius={[4, 4, 0, 0]} />
+        </BarChart>
       </ResponsiveContainer>
     </div>
   );

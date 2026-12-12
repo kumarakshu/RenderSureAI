@@ -33,24 +33,24 @@ export function MetricCard({
   className?: string;
 }) {
   const deltaClasses: Record<typeof deltaTone, string> = {
-    positive: "text-emerald-300 bg-emerald-500/12 border-emerald-500/25",
-    negative: "text-rose-300 bg-rose-500/12 border-rose-500/25",
-    warning: "text-amber-300 bg-amber-500/12 border-amber-500/25",
-    neutral: "text-slate-300 bg-slate-500/12 border-slate-500/25",
+    positive: "text-[var(--status-healthy)] bg-[var(--status-healthy-bg)] border-transparent",
+    negative: "text-[var(--status-critical)] bg-[var(--status-critical-bg)] border-transparent",
+    warning: "text-[var(--status-warning)] bg-[var(--status-warning-bg)] border-transparent",
+    neutral: "text-[var(--text-secondary)] bg-[var(--bg-elevated)] border-transparent",
   };
 
   return (
-    <Card interactive className={cn("p-5 flex flex-col justify-between gap-3", className)}>
+    <Card className={cn("p-4 flex flex-col justify-between gap-2", className)}>
       <div className="flex items-center justify-between gap-2">
-        <span className="type-label uppercase text-[var(--text-secondary)]">{label}</span>
+        <span className="text-xs font-medium text-[var(--text-secondary)]">{label}</span>
         {icon && (
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-violet-300">
+          <span className="text-[var(--accent-violet)] opacity-85">
             {icon}
           </span>
         )}
       </div>
       <div className="flex items-baseline justify-between gap-2 flex-wrap">
-        <div className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[var(--text-primary)] font-mono-tabular">
+        <div className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--text-primary)] font-mono-tabular">
           {typeof numericValue === "number" ? (
             <AnimatedCounter
               value={numericValue}
@@ -65,7 +65,7 @@ export function MetricCard({
         {delta && (
           <span
             className={cn(
-              "inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium font-mono-tabular",
+              "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium font-mono-tabular",
               deltaClasses[deltaTone]
             )}
           >
@@ -73,7 +73,7 @@ export function MetricCard({
           </span>
         )}
       </div>
-      {subtitle && <p className="type-meta text-[var(--text-tertiary)]">{subtitle}</p>}
+      {subtitle && <p className="text-[11px] text-[var(--text-tertiary)]">{subtitle}</p>}
     </Card>
   );
 }

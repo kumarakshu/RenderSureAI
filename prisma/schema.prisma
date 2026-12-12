@@ -307,6 +307,7 @@ model RenderingUsage {
   jobId              String
   companyId          String
   gpuResourceId      String
+  invoiceId          String?
   idempotencyKey     String?  @unique
   usageType          String   @default("RENDER_EXECUTION") // RENDER_EXECUTION | RETRY_COMPUTE
   framesRendered     Int
@@ -320,10 +321,13 @@ model RenderingUsage {
   job         RenderingJob      @relation(fields: [jobId], references: [id], onDelete: Cascade)
   company     Company           @relation(fields: [companyId], references: [id], onDelete: Restrict)
   gpuResource GPUResource       @relation(fields: [gpuResourceId], references: [id], onDelete: Restrict)
+  invoice     Invoice?          @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
   meterEvents UsageMeterEvent[]
 
   @@index([companyId, recordedAt])
   @@index([jobId])
+  @@index([invoiceId])
+  @@index([companyId, invoiceId])
 }
 
 model StripeCustomer {
@@ -344,14 +348,20 @@ model Payment {
   quoteId                 String?
   invoiceId               String?
   mode                    String    @default("OFFLINE_DEMO") // STRIPE_TEST | OFFLINE_DEMO
+  paymentProvider         String    @default("OFFLINE_DEMO") // STRIPE | OFFLINE_DEMO
+  stripeCustomerId        String?
   providerSessionId       String    @unique
   providerPaymentIntentId String?
+  providerStatus          String?
+  checkoutUrl             String?
   idempotencyKey          String    @unique
-  status                  String    // INITIATED | PENDING | SUCCEEDED | FAILED | REFUNDED
+  status                  String    // INITIATED | PENDING | SUCCEEDED | FAILED | EXPIRED | REFUNDED | REVERSED
   amountMinor             Int
   currency                String    @default("USD")
   paidAt                  DateTime?
+  reversedAt              DateTime?
   failureReason           String?
+  notes                   String?
   createdAt               DateTime  @default(now())
   updatedAt               DateTime  @updatedAt
 
@@ -360,31 +370,45 @@ model Payment {
   invoice Invoice?        @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
 
   @@index([companyId, status])
+  @@index([invoiceId])
+  @@index([providerPaymentIntentId])
+  @@index([mode, status])
 }
 
 model Invoice {
-  id               String    @id @default(cuid())
-  companyId        String
-  jobId            String?
-  invoiceNumber    String    @unique
-  stripeInvoiceId  String?   @unique
-  status           String    // DRAFT | OPEN | PAID | CREDITED | VOID
-  quotedMinor      Int
-  actualUsageMinor Int
-  adjustmentMinor  Int       @default(0)
-  slaCreditMinor   Int       @default(0)
-  totalMinor       Int
-  currency         String    @default("USD")
-  issuedAt         DateTime  @default(now())
-  paidAt           DateTime?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  id                 String    @id @default(cuid())
+  companyId          String
+  jobId              String?
+  invoiceNumber      String    @unique
+  stripeInvoiceId    String?   @unique
+  status             String    // DRAFT | OPEN | PAID | CREDITED | OVERDUE | VOID | CANCELLED
+  quotedMinor        Int
+  actualUsageMinor   Int
+  subtotalMinor      Int       @default(0)
+  taxMinor           Int       @default(0)
+  adjustmentMinor    Int       @default(0)
+  slaCreditMinor     Int       @default(0)
+  amountPaidMinor    Int       @default(0)
+  totalMinor         Int
+  currency           String    @default("USD")
+  billingPeriodStart DateTime?
+  billingPeriodEnd   DateTime?
+  issuedAt           DateTime  @default(now())
+  dueAt              DateTime?
+  paidAt             DateTime?
+  voidedAt           DateTime?
+  voidReason         String?
+  reconciledAt       DateTime?
+  isDemo             Boolean   @default(true)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   company       Company           @relation(fields: [companyId], references: [id], onDelete: Restrict)
   job           RenderingJob?     @relation(fields: [jobId], references: [id], onDelete: SetNull)
   lineItems     InvoiceLineItem[]
   payments      Payment[]
   compensations Compensation[]
+  usages        RenderingUsage[]
 
   @@index([companyId, status])
 }
@@ -411,12 +435,15 @@ model StripeWebhookEvent {
   mode              String    // STRIPE_TEST | OFFLINE_DEMO
   signatureVerified Boolean
   processingStatus  String    // RECEIVED | PROCESSED | IGNORED | FAILED
+  relatedInvoiceId  String?
+  relatedPaymentId  String?
   payloadJson       String
   errorMessage      String?
   processedAt       DateTime?
   createdAt         DateTime  @default(now())
 
   @@index([processingStatus, createdAt])
+  @@index([relatedInvoiceId])
 }
 
 model UsageMeterEvent {
@@ -469,9 +496,12 @@ model SLACase {
   promisedDeliveryAt DateTime
   actualDeliveryAt   DateTime?
   delayMinutes       Int       @default(0)
-  status             String    // MONITORING | MET | BREACH_DETECTED | VERIFIED_ELIGIBLE | COMPENSATED | DISMISSED
+  status             String    // MONITORING | AT_RISK | MET | BREACH_DETECTED | VERIFIED_ELIGIBLE | COMPENSATED | RESOLVED | DISMISSED
   rootCause          String?
+  breachEvidenceJson String?
+  evaluatedAt        DateTime?
   detectedAt         DateTime?
+  resolvedAt         DateTime?
   verifiedById       String?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
@@ -493,10 +523,15 @@ model Compensation {
   creditPctApplied Int
   amountMinor      Int
   currency         String    @default("USD")
-  status           String    // PENDING_VERIFICATION | APPROVED | ISSUED | REJECTED
+  status           String    // PENDING_REVIEW | APPROVED | REJECTED | APPLIED | CANCELLED
+  reviewedById     String?
+  reviewedAt       DateTime?
   approvedById     String?
   issuedAt         DateTime?
+  appliedAt        DateTime?
+  rejectionReason  String?
   notes            String?
+  isDemoCredit     Boolean   @default(true)
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 

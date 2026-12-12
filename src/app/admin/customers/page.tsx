@@ -1,46 +1,132 @@
 "use client";
 
-import React from "react";
+import React, { useCallback, useEffect, useState } from "react";
+import { RefreshCw } from "lucide-react";
 import { PageHeading } from "@/components/ui/Card";
+import { Button } from "@/components/ui/Button";
 import { DataTable, type DataTableColumn } from "@/components/ui/DataTable";
 import { DemoDataBadge, StatusBadge } from "@/components/ui/StatusBadge";
+import { EmptyState, LoadingSkeleton } from "@/components/ui/EmptyState";
+import { formatMoneyMinor, type SupportedCurrency } from "@/lib/utils/format";
 
-interface DemoCustomerRow {
+interface CustomerDirectoryRow {
   id: string;
-  studio: string;
-  type: string;
-  currency: string;
-  activeJobs: number;
-  mtdSpend: string;
-  slaRate: string;
+  name: string;
+  studioType: string;
+  defaultCurrency: SupportedCurrency;
   status: string;
+  jobsCount: number;
+  invoicesCount: number;
+  billedMinor: number;
+  paidMinor: number;
+  slaRatePct: number;
 }
 
-const DEMO_CUSTOMERS: DemoCustomerRow[] = [
-  { id: "c1", studio: "Nebula VFX Studio", type: "VFX", currency: "USD", activeJobs: 3, mtdSpend: "$3,142.80", slaRate: "100%", status: "HEALTHY" },
-  { id: "c2", studio: "Krono ArchViz", type: "ARCHVIZ", currency: "EUR", activeJobs: 1, mtdSpend: "€1,890.00", slaRate: "100%", status: "HEALTHY" },
-  { id: "c3", studio: "Atelier Motion Lab", type: "ANIMATION", currency: "USD", activeJobs: 0, mtdSpend: "$2,410.50", slaRate: "96.8%", status: "HEALTHY" },
-];
-
 export default function AdminCustomersPage() {
-  const columns: DataTableColumn<DemoCustomerRow>[] = [
-    { key: "studio", header: "Studio Company", render: (r) => <span className="font-semibold text-white">{r.studio}</span> },
-    { key: "type", header: "Vertical", render: (r) => <span className="font-mono-tabular text-xs text-cyan-300">{r.type}</span> },
-    { key: "curr", header: "Currency", render: (r) => <span className="font-mono-tabular text-xs">{r.currency}</span> },
-    { key: "jobs", header: "Active Jobs", render: (r) => <span className="font-mono-tabular text-xs">{r.activeJobs}</span> },
-    { key: "spend", header: "MTD Spend", align: "right", render: (r) => <span className="font-mono-tabular font-semibold">{r.mtdSpend}</span> },
-    { key: "sla", header: "SLA", align: "right", render: (r) => <span className="font-mono-tabular text-emerald-300">{r.slaRate}</span> },
-    { key: "status", header: "Account", render: (r) => <StatusBadge label={r.status} /> },
+  const [customers, setCustomers] = useState<CustomerDirectoryRow[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const loadCustomers = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/billing/summary", { cache: "no-store" });
+      if (res.ok) {
+        const json = await res.json();
+        setCustomers(json.customers ?? []);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetch("/api/admin/billing/summary", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (json) setCustomers(json.customers ?? []);
+      })
+      .finally(() => setLoading(false));
+  }, []);
+
+  const columns: DataTableColumn<CustomerDirectoryRow>[] = [
+    {
+      key: "name",
+      header: "Studio Account",
+      render: (c) => (
+        <div>
+          <span className="font-semibold text-white block">{c.name}</span>
+          <span className="text-[11px] text-[var(--text-muted)]">{c.studioType}</span>
+        </div>
+      ),
+    },
+    { key: "currency", header: "Currency", render: (c) => <span className="font-mono-tabular text-xs">{c.defaultCurrency}</span> },
+    { key: "status", header: "Status", render: (c) => <StatusBadge label={c.status} /> },
+    {
+      key: "jobs",
+      header: "Jobs",
+      align: "right",
+      render: (c) => <span className="font-mono-tabular text-xs">{c.jobsCount}</span>,
+    },
+    {
+      key: "billed",
+      header: "Billed (Demo)",
+      align: "right",
+      render: (c) => (
+        <span className="font-mono-tabular text-xs font-semibold text-white">
+          {formatMoneyMinor(c.billedMinor, c.defaultCurrency)}
+        </span>
+      ),
+    },
+    {
+      key: "paid",
+      header: "Settled (Demo)",
+      align: "right",
+      render: (c) => (
+        <span className="font-mono-tabular text-xs text-emerald-300">
+          {formatMoneyMinor(c.paidMinor, c.defaultCurrency)}
+        </span>
+      ),
+    },
+    {
+      key: "sla",
+      header: "SLA Rate",
+      align: "right",
+      render: (c) => <span className="font-mono-tabular text-xs text-cyan-300">{c.slaRatePct}%</span>,
+    },
   ];
 
   return (
     <div className="space-y-6">
-      <PageHeading
-        title="Studio Customers"
-        description="Tenant-isolated customer accounts, billing currencies, and SLA standing."
-        badge={<DemoDataBadge />}
-      />
-      <DataTable columns={columns} rows={DEMO_CUSTOMERS} rowKey={(r) => r.id} />
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <PageHeading
+          title="Studio Customers Directory"
+          description="SQLite tenant directory with live billing totals, job counts, and SLA compliance rates."
+          badge={<DemoDataBadge label="OFFLINE DEMO MODE · DB LIVE" />}
+        />
+        <Button
+          size="sm"
+          variant="ghost"
+          leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+          onClick={() => void loadCustomers()}
+        >
+          Refresh
+        </Button>
+      </div>
+
+      {loading ? (
+        <LoadingSkeleton lines={5} />
+      ) : (
+        <DataTable
+          columns={columns}
+          rows={customers}
+          rowKey={(c) => c.id}
+          emptyState={
+            <EmptyState
+              title="No customer accounts found"
+              description="Registered customer organizations appear here automatically."
+            />
+          }
+        />
+      )}
     </div>
   );
 }

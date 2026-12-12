@@ -15,11 +15,20 @@ if (process.env.NODE_ENV !== "production") {
   globalForPrisma.prisma = prisma;
 }
 
+export function isSqliteDatabaseUrl(url = process.env.DATABASE_URL ?? ""): boolean {
+  const normalized = url.trim().toLowerCase();
+  if (!normalized) return true;
+  return normalized.startsWith("file:");
+}
+
 /**
  * Ensures SQLite runs in WAL mode with foreign keys and busy_timeout enforced.
- * Safe to call repeatedly across server requests and tests.
+ * Safely skips PRAGMA commands when connected to PostgreSQL in production.
  */
 export async function ensureSqliteHardened(client: PrismaClient = prisma): Promise<void> {
+  if (!isSqliteDatabaseUrl()) {
+    return;
+  }
   if (globalForPrisma.sqliteConfigured && client === prisma) {
     return;
   }
@@ -36,6 +45,13 @@ export async function verifySqlitePragmas(client: PrismaClient = prisma): Promis
   foreignKeys: number;
   busyTimeout: number;
 }> {
+  if (!isSqliteDatabaseUrl()) {
+    return {
+      journalMode: "postgresql",
+      foreignKeys: 1,
+      busyTimeout: 0,
+    };
+  }
   await ensureSqliteHardened(client);
   const jm = await client.$queryRawUnsafe<Array<{ journal_mode: string }>>(
     "PRAGMA journal_mode;"

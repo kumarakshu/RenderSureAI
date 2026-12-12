@@ -97,7 +97,8 @@ Designed so evaluators can test 100% of billing, webhook, retry, and refund flow
 
 ---
 
-## 5. Safety & Credential Rules
-- Never store Stripe keys in database or client bundles (`NEXT_PUBLIC_STRIPE_SECRET_KEY` is forbidden).
-- Only server-only `process.env.STRIPE_SECRET_KEY` and `process.env.STRIPE_WEBHOOK_SECRET` are read by `src/lib/stripe.ts`.
-- Startup validation throws an immediate fatal boot error if `STRIPE_SECRET_KEY.startsWith("sk_live_")` is detected, ensuring zero accidental production charges.
+## 5. Safety & Credential Rules (Verified Phase 6 Implementation)
+- Installed official `stripe` Node SDK (`^23.3.0`) in server-only modules (`src/lib/stripe.ts`, `src/services/stripe/*`).
+- Never store Stripe keys in SQLite or client bundles (`NEXT_PUBLIC_STRIPE_SECRET_KEY` is forbidden).
+- Startup and configuration guard (`StripeConfigurationService.assertNoLiveStripeKeys`) rejects `sk_live_`, `rk_live_`, `whsec_live_`, `pk_live_`, and `STRIPE_MODE=live`.
+- `StripeConfigurationService.getSafeCapabilityStatus` cleanly activates `OFFLINE_DEMO_MODE` whenever Stripe Test credentials are missing or incomplete, without crashing or disabling Offline Demo billing.

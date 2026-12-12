@@ -35,7 +35,7 @@ export function GPUClusterVisualizer({
             Deadline Reserved
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-3 w-3 rounded-[3px] bg-slate-800 border border-slate-600/60" />
+            <span className="h-3 w-3 rounded-[3px] bg-[var(--bg-inset)] border border-[var(--border-default)]" />
             Available Compute
           </span>
           <span className="inline-flex items-center gap-1.5">
@@ -87,8 +87,8 @@ export function GPUClusterVisualizer({
                         node.status === "DEGRADED" &&
                           "bg-amber-500/85 border-amber-300/70",
                         node.status === "AVAILABLE" &&
-                          "bg-slate-800/90 border-slate-700/70 hover:border-slate-500",
-                        isSelected && "ring-2 ring-white ring-offset-1 ring-offset-[#0D1323]"
+                          "bg-[var(--bg-inset)] border-[var(--border-default)] hover:border-[var(--accent-violet)]",
+                        isSelected && "ring-2 ring-[var(--accent-violet)] ring-offset-1 ring-offset-[var(--bg-surface)]"
                       )}
                     />
                   );

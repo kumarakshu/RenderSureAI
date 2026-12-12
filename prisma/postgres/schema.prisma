@@ -1,0 +1,603 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// 1. IDENTITY & MULTI-TENANCY
+// ============================================================================
+
+model Company {
+  id              String   @id @default(cuid())
+  name            String
+  slug            String   @unique
+  studioType      String   @default("VFX") // VFX | ANIMATION | ARCHVIZ | CREATIVE | ENTERPRISE
+  billingEmail    String
+  defaultCurrency String   @default("USD") // USD | EUR | GBP
+  countryCode     String   @default("US")
+  status          String   @default("ACTIVE") // ACTIVE | SUSPENDED
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  users            User[]
+  stripeCustomer   StripeCustomer?
+  jobs             RenderingJob[]
+  assets           RenderingAsset[]
+  quotes           RenderingQuote[]
+  reservations     CapacityReservation[]
+  jobEvents        JobEvent[]
+  usages           RenderingUsage[]
+  usageMeterEvents UsageMeterEvent[]
+  payments         Payment[]
+  invoices         Invoice[]
+  slaCases         SLACase[]
+  compensations    Compensation[]
+  notifications    Notification[]
+
+  @@index([status])
+}
+
+model User {
+  id           String    @id @default(cuid())
+  companyId    String?
+  email        String    @unique
+  passwordHash String
+  fullName     String
+  role         String    @default("CUSTOMER_OWNER") // CUSTOMER_OWNER | CUSTOMER_MEMBER | ADMIN_OPERATOR | SUPER_ADMIN
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  company       Company?       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  sessions      Session[]
+  createdJobs   RenderingJob[] @relation("JobCreator")
+  notifications Notification[]
+  auditLogs     AuditLog[]
+
+  @@index([companyId, role])
+}
+
+model Session {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  userAgent String?
+  ipAddress String?
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+// ============================================================================
+// 2. RENDERING JOBS, ASSETS & QUOTES
+// ============================================================================
+
+model RenderingJob {
+  id                  String    @id @default(cuid())
+  companyId           String
+  createdById         String
+  jobCode             String    @unique
+  title               String
+  engine              String    // CYCLES | ARNOLD | REDSHIFT | UNREAL
+  resolutionWidth     Int
+  resolutionHeight    Int
+  totalFrames         Int
+  completedFrames     Int       @default(0)
+  samplesPerFrame     Int
+  complexityScore     Float     @default(1.0)
+  lane                String    // STANDARD | PRIORITY | RUSH
+  status              String    @default("DRAFT") // DRAFT | QUOTED | AWAITING_PAYMENT | SCHEDULED | QUEUED | RENDERING | PAUSED | COMPLETED | FAILED | CANCELLED
+  requestedDeadlineAt DateTime
+  promisedDeliveryAt  DateTime?
+  estimatedGpuMinutes Int
+  actualGpuMinutes    Int       @default(0)
+  assignedClusterCode String?
+  queuePosition       Int?
+  failureReason       String?
+  retryCount          Int       @default(0)
+  maxRetries          Int       @default(2)
+  version             Int       @default(1)
+  startedAt           DateTime?
+  completedAt         DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  company      Company               @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  createdBy    User                  @relation("JobCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  assets       RenderingAsset[]
+  quotes       RenderingQuote[]
+  reservations CapacityReservation[]
+  events       JobEvent[]
+  usages       RenderingUsage[]
+  invoices     Invoice[]
+  slaCase      SLACase?
+
+  @@index([companyId, status])
+  @@index([status, lane, promisedDeliveryAt])
+}
+
+model RenderingAsset {
+  id             String   @id @default(cuid())
+  jobId          String
+  companyId      String
+  fileName       String
+  storedPath     String
+  mimeType       String
+  sizeBytes      Int
+  checksumSha256 String
+  assetType      String   // SCENE | TEXTURE_ARCHIVE | OUTPUT_PREVIEW
+  createdAt      DateTime @default(now())
+
+  job     RenderingJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  company Company      @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@index([jobId])
+  @@index([companyId])
+}
+
+model RenderingQuote {
+  id                        String    @id @default(cuid())
+  jobId                     String
+  companyId                 String
+  quoteCode                 String    @unique
+  lane                      String    // STANDARD | PRIORITY | RUSH
+  status                    String    // PENDING | ACCEPTED | EXPIRED | REJECTED_INFEASIBLE | SUPERSEDED
+  isFeasible                Boolean
+  rejectionReason           String?
+  suggestedAlternativeAt    DateTime?
+  estimatedGpuMinutes       Int
+  estimatedQueueWaitMinutes Int
+  estimatedRenderMinutes    Int
+  projectedDeliveryAt       DateTime?
+  utilizationAtQuotePct     Float
+  subtotalMinor             Int
+  marginMinor               Int
+  totalMinor                Int
+  currency                  String    @default("USD")
+  pricingFormulaVersion     String    @default("v1.0")
+  expiresAt                 DateTime
+  acceptedAt                DateTime?
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
+
+  job          RenderingJob          @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  company      Company               @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  lineItems    QuoteLineItem[]
+  reservations CapacityReservation[]
+  payments     Payment[]
+
+  @@index([jobId, status])
+  @@index([companyId, createdAt])
+}
+
+model QuoteLineItem {
+  id             String @id @default(cuid())
+  quoteId        String
+  code           String // BASE_COMPUTE | COMPLEXITY_SURCHARGE | UTILIZATION_SURGE | LANE_URGENCY | CAPACITY_RESERVATION
+  label          String
+  description    String
+  quantity       Float
+  unit           String
+  unitPriceMinor Int
+  amountMinor    Int
+  sortOrder      Int
+
+  quote RenderingQuote @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+
+  @@index([quoteId, sortOrder])
+}
+
+// ============================================================================
+// 3. GPU INFRASTRUCTURE & SCHEDULING
+// ============================================================================
+
+model GPUCluster {
+  id              String   @id @default(cuid())
+  code            String   @unique
+  name            String
+  region          String
+  gpuModel        String
+  vramGbPerNode   Int
+  totalNodes      Int
+  speedMultiplier Float    @default(1.0)
+  supportedLanes  String   // CSV e.g. "STANDARD,PRIORITY,RUSH"
+  healthStatus    String   @default("HEALTHY") // HEALTHY | DEGRADED | MAINTENANCE | OFFLINE
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  resources GPUResource[]
+  snapshots GPUCapacitySnapshot[]
+
+  @@index([healthStatus, region])
+}
+
+model GPUResource {
+  id               String   @id @default(cuid())
+  clusterId        String
+  nodeCode         String   @unique
+  vramGb           Int
+  computeUnits     Int      @default(100)
+  status           String   @default("AVAILABLE") // AVAILABLE | ACTIVE_RENDER | RESERVED | DEGRADED | MAINTENANCE | OFFLINE
+  currentJobId     String?
+  simulatedTempC   Int      @default(42)
+  simulatedLoadPct Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  cluster      GPUCluster            @relation(fields: [clusterId], references: [id], onDelete: Cascade)
+  reservations CapacityReservation[]
+  usages       RenderingUsage[]
+
+  @@index([clusterId, status])
+}
+
+model GPUCapacitySnapshot {
+  id             String   @id @default(cuid())
+  clusterId      String
+  totalNodes     Int
+  availableNodes Int
+  activeNodes    Int
+  reservedNodes  Int
+  offlineNodes   Int
+  utilizationPct Float
+  queueDepthJobs Int
+  capturedAt     DateTime @default(now())
+
+  cluster GPUCluster @relation(fields: [clusterId], references: [id], onDelete: Cascade)
+
+  @@index([clusterId, capturedAt])
+  @@index([capturedAt])
+}
+
+model CapacityReservation {
+  id              String    @id @default(cuid())
+  jobId           String
+  quoteId         String
+  gpuResourceId   String
+  companyId       String
+  status          String    // HELD | CONFIRMED | ACTIVE | RELEASED | EXPIRED | CANCELLED
+  windowStartAt   DateTime
+  windowEndAt     DateTime
+  reservedMinutes Int
+  releasedAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  job         RenderingJob   @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  quote       RenderingQuote @relation(fields: [quoteId], references: [id], onDelete: Restrict)
+  gpuResource GPUResource    @relation(fields: [gpuResourceId], references: [id], onDelete: Restrict)
+  company     Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@index([gpuResourceId, status, windowStartAt, windowEndAt])
+  @@index([jobId, status])
+  @@index([companyId])
+}
+
+model JobEvent {
+  id           String   @id @default(cuid())
+  jobId        String
+  companyId    String
+  eventType    String   // CREATED | QUOTED | FEASIBILITY_REJECTED | PAYMENT_CONFIRMED | RESERVED | STARTED | PROGRESS | PAUSED | RESUMED | RETRY | FAILED | COMPLETED | CANCELLED
+  message      String
+  metadataJson String?
+  createdAt    DateTime @default(now())
+
+  job     RenderingJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  company Company      @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@index([jobId, createdAt])
+  @@index([companyId])
+}
+
+// ============================================================================
+// 4. USAGE, PAYMENTS, STRIPE & INVOICING
+// ============================================================================
+
+model RenderingUsage {
+  id                 String   @id @default(cuid())
+  jobId              String
+  companyId          String
+  gpuResourceId      String
+  invoiceId          String?
+  idempotencyKey     String?  @unique
+  usageType          String   @default("RENDER_EXECUTION") // RENDER_EXECUTION | RETRY_COMPUTE
+  framesRendered     Int
+  gpuMinutesConsumed Float
+  billableMinutes    Int
+  unitRateMinor      Int
+  computedCostMinor  Int
+  currency           String   @default("USD")
+  recordedAt         DateTime @default(now())
+
+  job         RenderingJob      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  company     Company           @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  gpuResource GPUResource       @relation(fields: [gpuResourceId], references: [id], onDelete: Restrict)
+  invoice     Invoice?          @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  meterEvents UsageMeterEvent[]
+
+  @@index([companyId, recordedAt])
+  @@index([jobId])
+  @@index([invoiceId])
+  @@index([companyId, invoiceId])
+}
+
+model StripeCustomer {
+  id                   String   @id @default(cuid())
+  companyId            String   @unique
+  stripeCustomerId     String   @unique
+  mode                 String   @default("OFFLINE_DEMO") // STRIPE_TEST | OFFLINE_DEMO
+  defaultPaymentMethod String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+}
+
+model Payment {
+  id                      String    @id @default(cuid())
+  companyId               String
+  quoteId                 String?
+  invoiceId               String?
+  mode                    String    @default("OFFLINE_DEMO") // STRIPE_TEST | OFFLINE_DEMO
+  paymentProvider         String    @default("OFFLINE_DEMO") // STRIPE | OFFLINE_DEMO
+  stripeCustomerId        String?
+  providerSessionId       String    @unique
+  providerPaymentIntentId String?
+  providerStatus          String?
+  checkoutUrl             String?
+  idempotencyKey          String    @unique
+  status                  String    // INITIATED | PENDING | SUCCEEDED | FAILED | EXPIRED | REFUNDED | REVERSED
+  amountMinor             Int
+  currency                String    @default("USD")
+  paidAt                  DateTime?
+  reversedAt              DateTime?
+  failureReason           String?
+  notes                   String?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  company Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  quote   RenderingQuote? @relation(fields: [quoteId], references: [id], onDelete: SetNull)
+  invoice Invoice?        @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, status])
+  @@index([invoiceId])
+  @@index([providerPaymentIntentId])
+  @@index([mode, status])
+}
+
+model Invoice {
+  id                 String    @id @default(cuid())
+  companyId          String
+  jobId              String?
+  invoiceNumber      String    @unique
+  stripeInvoiceId    String?   @unique
+  status             String    // DRAFT | OPEN | PAID | CREDITED | OVERDUE | VOID | CANCELLED
+  quotedMinor        Int
+  actualUsageMinor   Int
+  subtotalMinor      Int       @default(0)
+  taxMinor           Int       @default(0)
+  adjustmentMinor    Int       @default(0)
+  slaCreditMinor     Int       @default(0)
+  amountPaidMinor    Int       @default(0)
+  totalMinor         Int
+  currency           String    @default("USD")
+  billingPeriodStart DateTime?
+  billingPeriodEnd   DateTime?
+  issuedAt           DateTime  @default(now())
+  dueAt              DateTime?
+  paidAt             DateTime?
+  voidedAt           DateTime?
+  voidReason         String?
+  reconciledAt       DateTime?
+  isDemo             Boolean   @default(true)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  company       Company           @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  job           RenderingJob?     @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  lineItems     InvoiceLineItem[]
+  payments      Payment[]
+  compensations Compensation[]
+  usages        RenderingUsage[]
+
+  @@index([companyId, status])
+}
+
+model InvoiceLineItem {
+  id          String @id @default(cuid())
+  invoiceId   String
+  itemType    String // RESERVED_COMPUTE | USAGE_ADJUSTMENT | SLA_CREDIT | RUSH_SURCHARGE
+  description String
+  quantity    Float
+  unitMinor   Int
+  amountMinor Int
+  sortOrder   Int
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId, sortOrder])
+}
+
+model StripeWebhookEvent {
+  id                String    @id @default(cuid())
+  eventId           String    @unique
+  eventType         String
+  mode              String    // STRIPE_TEST | OFFLINE_DEMO
+  signatureVerified Boolean
+  processingStatus  String    // RECEIVED | PROCESSED | IGNORED | FAILED
+  relatedInvoiceId  String?
+  relatedPaymentId  String?
+  payloadJson       String
+  errorMessage      String?
+  processedAt       DateTime?
+  createdAt         DateTime  @default(now())
+
+  @@index([processingStatus, createdAt])
+  @@index([relatedInvoiceId])
+}
+
+model UsageMeterEvent {
+  id               String   @id @default(cuid())
+  renderingUsageId String
+  companyId        String
+  idempotencyKey   String   @unique
+  meterName        String   @default("gpu_compute_minutes")
+  quantity         Int
+  mode             String   // STRIPE_TEST | OFFLINE_DEMO
+  syncStatus       String   // PENDING | SYNCED | SIMULATED | FAILED
+  providerEventId  String?
+  errorMessage     String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  renderingUsage RenderingUsage @relation(fields: [renderingUsageId], references: [id], onDelete: Cascade)
+  company        Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@index([syncStatus, createdAt])
+  @@index([companyId])
+}
+
+// ============================================================================
+// 5. SLA, GOVERNANCE, NOTIFICATIONS & DEMO CONTROLS
+// ============================================================================
+
+model SLAPolicy {
+  id                String   @id @default(cuid())
+  lane              String   @unique // STANDARD | PRIORITY | RUSH
+  name              String
+  graceMinutes      Int
+  tier1DelayMinutes Int
+  tier1CreditPct    Int
+  tier2DelayMinutes Int
+  tier2CreditPct    Int
+  maxCreditPct      Int
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  cases SLACase[]
+}
+
+model SLACase {
+  id                 String    @id @default(cuid())
+  jobId              String    @unique
+  companyId          String
+  policyId           String
+  promisedDeliveryAt DateTime
+  actualDeliveryAt   DateTime?
+  delayMinutes       Int       @default(0)
+  status             String    // MONITORING | AT_RISK | MET | BREACH_DETECTED | VERIFIED_ELIGIBLE | COMPENSATED | RESOLVED | DISMISSED
+  rootCause          String?
+  breachEvidenceJson String?
+  evaluatedAt        DateTime?
+  detectedAt         DateTime?
+  resolvedAt         DateTime?
+  verifiedById       String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  job          RenderingJob  @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  policy       SLAPolicy     @relation(fields: [policyId], references: [id], onDelete: Restrict)
+  compensation Compensation?
+
+  @@index([companyId, status])
+}
+
+model Compensation {
+  id               String    @id @default(cuid())
+  slaCaseId        String    @unique
+  companyId        String
+  invoiceId        String?
+  compensationType String    // INVOICE_CREDIT | ACCOUNT_CREDIT | DEMO_REFUND
+  creditPctApplied Int
+  amountMinor      Int
+  currency         String    @default("USD")
+  status           String    // PENDING_REVIEW | APPROVED | REJECTED | APPLIED | CANCELLED
+  reviewedById     String?
+  reviewedAt       DateTime?
+  approvedById     String?
+  issuedAt         DateTime?
+  appliedAt        DateTime?
+  rejectionReason  String?
+  notes            String?
+  isDemoCredit     Boolean   @default(true)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  slaCase SLACase  @relation(fields: [slaCaseId], references: [id], onDelete: Cascade)
+  company Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  invoice Invoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, status])
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  actorUserId  String?
+  companyId    String?
+  action       String
+  entityType   String
+  entityId     String
+  metadataJson String
+  ipAddress    String?
+  createdAt    DateTime @default(now())
+
+  actor User? @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([companyId, createdAt])
+  @@index([createdAt])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  companyId String
+  category  String    // JOB | QUOTE | BILLING | SLA | SYSTEM
+  severity  String    // INFO | SUCCESS | WARNING | CRITICAL
+  title     String
+  message   String
+  actionUrl String?
+  isRead    Boolean   @default(false)
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@index([userId, isRead, createdAt])
+  @@index([companyId])
+}
+
+model SystemSetting {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  valueJson   String
+  category    String   // PAYMENT | PRICING | SIMULATOR | GENERAL
+  description String
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+}
+
+model DemoScenario {
+  id              String    @id @default(cuid())
+  code            String    @unique
+  name            String
+  description     String
+  configJson      String
+  lastTriggeredAt DateTime?
+  triggerCount    Int       @default(0)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}

@@ -20,6 +20,10 @@ const REDACTED_KEYS = new Set([
   "tokenHash",
   "secret",
   "cookie",
+  "stripeSecret",
+  "webhookSecret",
+  "STRIPE_SECRET_KEY",
+  "STRIPE_WEBHOOK_SECRET",
 ]);
 
 function sanitizeMetadata(meta?: Record<string, unknown>): string {

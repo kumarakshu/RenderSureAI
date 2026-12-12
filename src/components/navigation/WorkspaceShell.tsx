@@ -5,21 +5,18 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import {
-  Activity,
   ArrowLeftRight,
+  Award,
   Bell,
   Bot,
   ChevronLeft,
   ChevronRight,
   Cpu,
   CreditCard,
-  FileCheck2,
-  FileText,
   FlaskConical,
   Gauge,
   LayoutDashboard,
   Layers,
-  ListChecks,
   LogOut,
   Menu,
   PlusCircle,
@@ -27,16 +24,14 @@ import {
   ScrollText,
   Settings,
   ShieldCheck,
-  SlidersHorizontal,
   User,
-  Users,
   X,
 } from "lucide-react";
 import { RenderSureLogo } from "@/components/shared/RenderSureLogo";
+import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { Breadcrumb, type BreadcrumbItem } from "@/components/ui/Breadcrumb";
 import { SearchInput } from "@/components/ui/SearchInput";
 import { Dropdown } from "@/components/ui/Dropdown";
-import { DemoDataBadge, OpsConsoleBadge, StatusBadge } from "@/components/ui/StatusBadge";
 import { useSessionUser } from "@/components/auth/SessionProvider";
 import { scaleIn, slideIn, SPRING_TACTILE } from "@/lib/animations/presets";
 import { cn } from "@/lib/utils/cn";
@@ -58,31 +53,23 @@ interface NotificationPreview {
 
 export const CUSTOMER_NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "Overview", icon: <LayoutDashboard className="h-4 w-4" /> },
-  { href: "/dashboard/jobs", label: "Rendering Jobs", icon: <Layers className="h-4 w-4" /> },
-  { href: "/dashboard/jobs/new", label: "New Rendering Job", icon: <PlusCircle className="h-4 w-4" /> },
-  { href: "/dashboard/quotes", label: "Quotes", icon: <FileCheck2 className="h-4 w-4" /> },
-  { href: "/dashboard/usage", label: "Usage", icon: <Activity className="h-4 w-4" /> },
-  { href: "/dashboard/billing", label: "Billing", icon: <CreditCard className="h-4 w-4" /> },
+  { href: "/dashboard/jobs", label: "Jobs", icon: <Layers className="h-4 w-4" /> },
+  { href: "/dashboard/jobs/new", label: "New Job", icon: <PlusCircle className="h-4 w-4" /> },
   { href: "/dashboard/invoices", label: "Invoices", icon: <Receipt className="h-4 w-4" /> },
   { href: "/dashboard/sla", label: "SLA Protection", icon: <ShieldCheck className="h-4 w-4" /> },
-  { href: "/dashboard/assistant", label: "RenderSure Copilot", icon: <Bot className="h-4 w-4" /> },
-  { href: "/dashboard/notifications", label: "Notifications", icon: <Bell className="h-4 w-4" /> },
+  { href: "/dashboard/assistant", label: "Copilot", icon: <Bot className="h-4 w-4" /> },
   { href: "/dashboard/settings", label: "Settings", icon: <Settings className="h-4 w-4" /> },
 ];
 
 export const ADMIN_NAV_ITEMS: NavItem[] = [
   { href: "/admin", label: "Overview", icon: <Gauge className="h-4 w-4" /> },
-  { href: "/admin/infrastructure", label: "GPU Infrastructure", icon: <Activity className="h-4 w-4" /> },
-  { href: "/admin/clusters", label: "Clusters", icon: <Cpu className="h-4 w-4" /> },
-  { href: "/admin/queue", label: "Job Queue", icon: <ListChecks className="h-4 w-4" /> },
-  { href: "/admin/customers", label: "Customers", icon: <Users className="h-4 w-4" /> },
-  { href: "/admin/pricing", label: "Pricing Rules", icon: <SlidersHorizontal className="h-4 w-4" /> },
+  { href: "/admin/jobs", label: "Jobs", icon: <Layers className="h-4 w-4" /> },
+  { href: "/admin/clusters", label: "GPU Clusters", icon: <Cpu className="h-4 w-4" /> },
   { href: "/admin/billing", label: "Billing", icon: <CreditCard className="h-4 w-4" /> },
-  { href: "/admin/invoices", label: "Invoices", icon: <FileText className="h-4 w-4" /> },
-  { href: "/admin/sla", label: "SLA Monitoring", icon: <ShieldCheck className="h-4 w-4" /> },
+  { href: "/admin/sla", label: "SLA", icon: <ShieldCheck className="h-4 w-4" /> },
+  { href: "/admin/compensation", label: "Compensation", icon: <Award className="h-4 w-4" /> },
   { href: "/admin/audit-logs", label: "Audit Logs", icon: <ScrollText className="h-4 w-4" /> },
   { href: "/admin/demo-center", label: "Demo Center", icon: <FlaskConical className="h-4 w-4" /> },
-  { href: "/admin/settings", label: "Settings", icon: <Settings className="h-4 w-4" /> },
 ];
 
 function getInitials(name: string): string {
@@ -196,24 +183,24 @@ export function WorkspaceShell({
             href={item.href}
             onClick={onItemClick}
             className={cn(
-              "relative flex items-center justify-between gap-2.5 rounded-[10px] px-3 py-2 text-sm font-medium transition-colors",
+              "relative flex items-center justify-between gap-2.5 rounded-[10px] px-2.5 py-2 text-[13px] font-medium transition-colors",
               active
-                ? "text-white"
-                : "text-[var(--text-secondary)] hover:text-white hover:bg-white/[0.04]"
+                ? "text-[var(--accent-violet)]"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-interactive)]"
             )}
           >
             {active && (
               <motion.span
                 layoutId={`sidebar-pill-${mode}`}
                 transition={SPRING_TACTILE}
-                className="absolute inset-0 rounded-[10px] border border-violet-400/35 bg-violet-500/15"
+                className="absolute inset-0 rounded-[10px] bg-[var(--accent-violet-soft)]"
               />
             )}
             <span className="relative z-10 flex items-center gap-2.5 min-w-0">
               <span
                 className={cn(
                   "shrink-0",
-                  active ? "text-cyan-300" : "text-[var(--text-tertiary)]"
+                  active ? "text-[var(--accent-violet)]" : "text-[var(--text-tertiary)]"
                 )}
               >
                 {item.icon}
@@ -233,20 +220,20 @@ export function WorkspaceShell({
 
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)] flex">
-      {/* Desktop Sidebar */}
+      {/* Desktop Compact Glass Sidebar */}
       <aside
         className={cn(
-          "hidden lg:flex flex-col border-r border-[var(--border-subtle)] bg-[#080C18] shrink-0 transition-all duration-200 sticky top-0 h-screen",
-          collapsed ? "w-[74px]" : "w-[252px]"
+          "hidden lg:flex flex-col border-r border-[var(--border-subtle)] glass-surface shrink-0 transition-all duration-200 sticky top-0 h-screen",
+          collapsed ? "w-[68px]" : "w-[228px]"
         )}
       >
-        <div className="flex h-16 items-center justify-between px-4 border-b border-[var(--border-subtle)]">
+        <div className="flex h-14 items-center justify-between px-3.5 border-b border-[var(--border-subtle)]">
           <RenderSureLogo href="/" compact={collapsed} />
           <button
             type="button"
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             onClick={() => setCollapsed((v) => !v)}
-            className="rounded-lg p-1.5 text-[var(--text-tertiary)] hover:text-white hover:bg-white/5 cursor-pointer"
+            className="rounded-lg p-1.5 text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-interactive)] cursor-pointer"
           >
             {collapsed ? (
               <ChevronRight className="h-4 w-4" />
@@ -256,48 +243,39 @@ export function WorkspaceShell({
           </button>
         </div>
 
-        {!collapsed && (
-          <div className="px-4 py-3 border-b border-[var(--border-subtle)]">
-            {mode === "admin" ? (
-              <div className="flex items-center justify-between">
-                <OpsConsoleBadge />
-                <span className="text-[11px] font-mono-tabular text-emerald-300">
-                  {sessionUser?.role ?? "ADMIN"}
-                </span>
-              </div>
-            ) : (
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <span className="block text-xs font-semibold text-white truncate">
-                    {companyLabel}
-                  </span>
-                  <span className="block text-[11px] text-[var(--text-tertiary)]">
-                    {sessionUser?.role ?? "CUSTOMER"} · {currencyLabel}
-                  </span>
-                </div>
-                <DemoDataBadge label="Auth Live" />
-              </div>
-            )}
-          </div>
-        )}
-
         {renderNavList()}
 
-        {canSwitchToAdmin && (
-          <div className="border-t border-[var(--border-subtle)] p-3">
+        <div className="mt-auto border-t border-[var(--border-subtle)] p-2.5 space-y-2">
+          {canSwitchToAdmin && (
             <Link
               href={mode === "admin" ? "/dashboard" : "/admin"}
-              className="flex items-center justify-center gap-2 rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] hover:text-white hover:bg-[var(--bg-elevated)] transition-colors"
+              className="flex items-center justify-center gap-2 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/70 px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
             >
-              <ArrowLeftRight className="h-3.5 w-3.5 text-cyan-300 shrink-0" />
+              <ArrowLeftRight className="h-3.5 w-3.5 text-[var(--accent-violet)] shrink-0" />
               {!collapsed && (
-                <span>
-                  {mode === "admin" ? "Switch to Studio View" : "Switch to Admin Ops"}
-                </span>
+                <span>{mode === "admin" ? "Studio View" : "Admin Ops"}</span>
               )}
             </Link>
-          </div>
-        )}
+          )}
+          <Link
+            href={mode === "admin" ? "/admin/settings" : "/dashboard/profile"}
+            className="flex items-center gap-2.5 rounded-[10px] px-2 py-1.5 hover:bg-[var(--bg-interactive)] transition-colors"
+          >
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--accent-violet-soft)] text-[11px] font-semibold text-[var(--accent-violet)]">
+              {getInitials(displayName)}
+            </span>
+            {!collapsed && (
+              <div className="min-w-0">
+                <span className="block text-xs font-medium text-[var(--text-primary)] truncate">
+                  {displayName}
+                </span>
+                <span className="block text-[11px] text-[var(--text-tertiary)] truncate">
+                  {companyLabel} · {currencyLabel}
+                </span>
+              </div>
+            )}
+          </Link>
+        </div>
       </aside>
 
       {/* Mobile Drawer */}
@@ -305,7 +283,7 @@ export function WorkspaceShell({
         {mobileOpen && (
           <div className="fixed inset-0 z-50 lg:hidden flex">
             <div
-              className="fixed inset-0 bg-[#04060D]/80 backdrop-blur-sm"
+              className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm"
               onClick={() => setMobileOpen(false)}
             />
             <motion.aside
@@ -313,7 +291,7 @@ export function WorkspaceShell({
               initial="hidden"
               animate="visible"
               exit="exit"
-              className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-[#080C18] border-r border-[var(--border-default)] h-full"
+              className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-[var(--bg-surface)] border-r border-[var(--border-default)] h-full"
             >
               <div className="flex h-16 items-center justify-between px-4 border-b border-[var(--border-subtle)]">
                 <RenderSureLogo href="/" />
@@ -348,28 +326,23 @@ export function WorkspaceShell({
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[#060913]/90 backdrop-blur-md px-4 sm:px-6">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-[var(--border-subtle)] glass-nav px-4 sm:px-6">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               aria-label="Open navigation drawer"
               onClick={() => setMobileOpen(true)}
-              className="lg:hidden inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-surface)] text-white cursor-pointer"
+              className="lg:hidden inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-solid)] text-[var(--text-primary)] cursor-pointer"
             >
               <Menu className="h-4 w-4" />
             </button>
             <div className="hidden sm:block truncate">
               <Breadcrumb items={breadcrumbs} />
             </div>
-            {mode === "admin" && (
-              <div className="hidden md:block">
-                <StatusBadge label="HEALTHY" pulse />
-              </div>
-            )}
           </div>
 
-          <div className="flex items-center gap-2.5 sm:gap-3">
-            <div className="w-40 sm:w-56">
+          <div className="flex items-center gap-2">
+            <div className="w-36 sm:w-48">
               <SearchInput
                 value={searchQuery}
                 onChange={setSearchQuery}
@@ -378,9 +351,7 @@ export function WorkspaceShell({
               />
             </div>
 
-            <div className="hidden md:flex">
-              <DemoDataBadge label="Offline Demo Mode" />
-            </div>
+            <ThemeToggle compact />
 
             {/* Notifications Popover */}
             <div className="relative">
@@ -393,7 +364,7 @@ export function WorkspaceShell({
               >
                 <Bell className="h-4 w-4" />
                 {unreadCount > 0 && (
-                  <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-cyan-400 ring-2 ring-[#060913]" />
+                  <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-[var(--accent-cyan)] ring-2 ring-[var(--bg-surface)]" />
                 )}
               </button>
 
@@ -490,7 +461,7 @@ export function WorkspaceShell({
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1320px] w-full mx-auto space-y-6">
           {children}
         </main>
       </div>

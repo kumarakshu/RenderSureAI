@@ -1,17 +1,14 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Activity, Clock, Cpu, DollarSign, Plus, ShieldCheck } from "lucide-react";
+import { Activity, Cpu, Plus, Receipt } from "lucide-react";
 import { Card, PageHeading } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { MetricCard, ProgressBar } from "@/components/ui/MetricCard";
-import { DemoDataBadge, StatusBadge } from "@/components/ui/StatusBadge";
+import { StatusBadge } from "@/components/ui/StatusBadge";
 import { DataTable, type DataTableColumn } from "@/components/ui/DataTable";
-import { Tabs } from "@/components/ui/Tabs";
-import { SearchInput } from "@/components/ui/SearchInput";
 import { EmptyState, LoadingSkeleton } from "@/components/ui/EmptyState";
-import { UsageAreaChart } from "@/components/charts/RenderCharts";
 import { useSessionUser } from "@/components/auth/SessionProvider";
 import { formatMoneyMinor, type SupportedCurrency } from "@/lib/utils/format";
 
@@ -20,22 +17,10 @@ interface ApiJob {
   jobCode: string;
   title: string;
   engine: string;
-  resolutionWidth: number;
-  resolutionHeight: number;
   totalFrames: number;
   completedFrames: number;
-  lane: string;
   status: string;
-  assignedClusterCode: string | null;
-  queuePosition: number | null;
   promisedDeliveryAt: string | null;
-  estimatedGpuMinutes: number;
-  actualGpuMinutes: number;
-  quotes: Array<{
-    totalMinor: number;
-    currency: string;
-    status: string;
-  }>;
 }
 
 interface CapacitySummary {
@@ -51,15 +36,24 @@ interface CapacitySummary {
   }>;
 }
 
+interface RecentInvoiceItem {
+  id: string;
+  invoiceNumber: string;
+  status: string;
+  totalMinor: number;
+  currency: SupportedCurrency;
+  dueAt?: string | null;
+}
+
 export default function CustomerDashboardPage() {
   const sessionUser = useSessionUser();
   const [jobs, setJobs] = useState<ApiJob[]>([]);
   const [capacity, setCapacity] = useState<CapacitySummary | null>(null);
+  const [recentInvoices, setRecentInvoices] = useState<RecentInvoiceItem[]>([]);
   const [totalActualMin, setTotalActualMin] = useState(0);
-  const [totalCostMinor, setTotalCostMinor] = useState(0);
+  const [outstandingMinor, setOutstandingMinor] = useState(0);
+  const [pendingInvoiceCount, setPendingInvoiceCount] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [statusFilter, setStatusFilter] = useState("ALL");
-  const [search, setSearch] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -67,15 +61,21 @@ export default function CustomerDashboardPage() {
       fetch("/api/rendering/jobs", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
       fetch("/api/rendering/usage", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
       fetch("/api/infrastructure/capacity", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/billing/summary", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
     ])
-      .then(([jobsData, usageData, capData]) => {
+      .then(([jobsData, usageData, capData, billData]) => {
         if (!active) return;
         if (jobsData?.jobs) setJobs(jobsData.jobs);
-        if (usageData) {
-          setTotalActualMin(usageData.totalActualSimulatedMinutes ?? 0);
-          setTotalCostMinor(usageData.totalSimulatedCostMinor ?? 0);
-        }
+        if (usageData) setTotalActualMin(usageData.totalActualSimulatedMinutes ?? 0);
         if (capData) setCapacity(capData);
+        if (billData) {
+          setOutstandingMinor(billData.metrics?.outstandingMinor ?? 0);
+          const invs: RecentInvoiceItem[] = billData.recentInvoices ?? [];
+          setRecentInvoices(invs.slice(0, 4));
+          setPendingInvoiceCount(
+            invs.filter((inv) => ["OPEN", "OVERDUE"].includes(inv.status)).length
+          );
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -85,81 +85,23 @@ export default function CustomerDashboardPage() {
     };
   }, []);
 
-  const filteredJobs = useMemo(() => {
-    return jobs.filter((job) => {
-      const matchesStatus =
-        statusFilter === "ALL" ||
-        (statusFilter === "ACTIVE" &&
-          ["RENDERING", "SCHEDULED", "QUEUED"].includes(job.status)) ||
-        job.status === statusFilter;
-      const matchesSearch =
-        !search.trim() ||
-        job.title.toLowerCase().includes(search.toLowerCase()) ||
-        job.jobCode.toLowerCase().includes(search.toLowerCase());
-      return matchesStatus && matchesSearch;
-    });
-  }, [jobs, statusFilter, search]);
-
-  const activeJobsCount = jobs.filter((j) =>
+  const activeJobs = jobs.filter((j) =>
     ["RENDERING", "SCHEDULED", "QUEUED"].includes(j.status)
-  ).length;
-
-  const nearestDeadline = jobs.find(
-    (j) =>
-      j.promisedDeliveryAt &&
-      ["RENDERING", "SCHEDULED", "QUEUED"].includes(j.status)
   );
-
+  const upcomingDeadlines = activeJobs.filter((j) => j.promisedDeliveryAt).slice(0, 4);
   const currency = (sessionUser?.companyCurrency as SupportedCurrency) ?? "USD";
 
   const jobColumns: DataTableColumn<ApiJob>[] = [
     {
       key: "job",
-      header: "Render Job",
+      header: "Job",
       render: (row) => (
-        <div>
-          <Link
-            href={`/dashboard/jobs/${row.id}`}
-            className="font-medium text-white hover:text-cyan-300 transition-colors block"
-          >
-            {row.title}
-          </Link>
-          <span className="text-xs font-mono-tabular text-[var(--text-tertiary)]">
-            {row.jobCode} · {row.engine} · {row.resolutionWidth}×{row.resolutionHeight}
-          </span>
-        </div>
-      ),
-    },
-    {
-      key: "lane",
-      header: "Lane",
-      render: (row) => <StatusBadge label={row.lane} />,
-    },
-    {
-      key: "progress",
-      header: "Progress (Simulated)",
-      render: (row) => {
-        const pct = Math.round((row.completedFrames / Math.max(1, row.totalFrames)) * 100);
-        return (
-          <div className="w-32 space-y-1">
-            <ProgressBar value={pct} tone={row.status === "COMPLETED" ? "healthy" : "cyan"} />
-            <span className="block text-[11px] font-mono-tabular text-[var(--text-secondary)]">
-              {row.completedFrames}/{row.totalFrames} ({pct}%)
-              {row.queuePosition ? ` · Q#${row.queuePosition}` : ""}
-            </span>
-          </div>
-        );
-      },
-    },
-    {
-      key: "eta",
-      header: "Promised Deadline",
-      render: (row) => (
-        <span className="text-xs font-mono-tabular text-white">
-          {row.promisedDeliveryAt
-            ? new Date(row.promisedDeliveryAt).toLocaleString()
-            : "Pending Quote"}
-        </span>
+        <Link
+          href={`/dashboard/jobs/${row.id}`}
+          className="font-medium text-[var(--text-primary)] hover:text-[var(--accent-violet)] transition-colors"
+        >
+          {row.title}
+        </Link>
       ),
     },
     {
@@ -168,157 +110,200 @@ export default function CustomerDashboardPage() {
       render: (row) => <StatusBadge label={row.status} pulse={row.status === "RENDERING"} />,
     },
     {
-      key: "quote",
-      header: "Quote",
-      align: "right",
+      key: "progress",
+      header: "Progress",
       render: (row) => {
-        const q = row.quotes[0];
+        const pct = Math.round((row.completedFrames / Math.max(1, row.totalFrames)) * 100);
         return (
-          <span className="font-mono-tabular font-semibold text-white">
-            {q ? formatMoneyMinor(q.totalMinor, q.currency as SupportedCurrency) : "—"}
-          </span>
+          <div className="w-24 flex items-center gap-2">
+            <ProgressBar value={pct} tone={row.status === "COMPLETED" ? "healthy" : "cyan"} />
+            <span className="text-[11px] font-mono-tabular text-[var(--text-secondary)]">{pct}%</span>
+          </div>
         );
       },
+    },
+    {
+      key: "deadline",
+      header: "Deadline",
+      render: (row) => (
+        <span className="text-xs font-mono-tabular text-[var(--text-secondary)]">
+          {row.promisedDeliveryAt
+            ? new Date(row.promisedDeliveryAt).toLocaleDateString()
+            : "—"}
+        </span>
+      ),
+    },
+    {
+      key: "action",
+      header: "",
+      align: "right",
+      render: (row) => (
+        <Link
+          href={`/dashboard/jobs/${row.id}`}
+          className="text-xs font-medium text-[var(--accent-violet)] hover:underline"
+        >
+          View
+        </Link>
+      ),
     },
   ];
 
   return (
     <div className="space-y-6">
       <PageHeading
-        title="Studio Overview"
-        description={`Signed in as ${sessionUser?.fullName ?? "Studio Member"} (${sessionUser?.role ?? "CUSTOMER"}) · ${sessionUser?.companyName ?? "RenderSure Workspace"}.`}
-        badge={<DemoDataBadge label="SIMULATED GPU · DB LIVE" />}
+        title="Overview"
         actions={
           <Link href="/dashboard/jobs/new">
-            <Button leftIcon={<Plus className="h-4 w-4" />}>New Rendering Job</Button>
+            <Button size="sm" leftIcon={<Plus className="h-3.5 w-3.5" />}>
+              New Job
+            </Button>
           </Link>
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      {/* Compact 3-Metric Row */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <MetricCard
           label="Active Jobs"
-          numericValue={activeJobsCount}
-          delta={`${jobs.length} Total`}
-          deltaTone="positive"
-          subtitle="Running, scheduled & queued"
+          numericValue={activeJobs.length}
+          subtitle={`${jobs.length} total jobs`}
           icon={<Cpu className="h-4 w-4" />}
         />
         <MetricCard
-          label="Simulated GPU-Min"
+          label="Pending Invoices"
+          value={formatMoneyMinor(outstandingMinor, currency)}
+          delta={pendingInvoiceCount > 0 ? `${pendingInvoiceCount} due` : undefined}
+          deltaTone="warning"
+          subtitle="Open balance"
+          icon={<Receipt className="h-4 w-4" />}
+        />
+        <MetricCard
+          label="Current Usage"
           numericValue={totalActualMin}
-          subtitle="Metered from local simulator"
+          suffix=" GPU-min"
+          subtitle="Simulated compute"
           icon={<Activity className="h-4 w-4" />}
-        />
-        <MetricCard
-          label="Metered Cost"
-          value={formatMoneyMinor(totalCostMinor, currency)}
-          subtitle="Integer minor-unit ledger"
-          icon={<DollarSign className="h-4 w-4" />}
-        />
-        <MetricCard
-          label="Next Deadline"
-          value={
-            nearestDeadline?.promisedDeliveryAt
-              ? new Date(nearestDeadline.promisedDeliveryAt).toLocaleTimeString([], {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })
-              : "None Active"
-          }
-          subtitle={nearestDeadline?.jobCode ?? "Submit a job to schedule"}
-          icon={<Clock className="h-4 w-4" />}
-        />
-        <MetricCard
-          label="Available Pool"
-          numericValue={capacity?.availableNodes ?? 0}
-          suffix=" GPUs"
-          delta={`${capacity?.utilizationPct ?? 0}% load`}
-          deltaTone="neutral"
-          subtitle="LOCAL SIMULATION"
-          icon={<ShieldCheck className="h-4 w-4" />}
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        <div className="xl:col-span-8 space-y-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <Tabs
-              layoutId="cust-job-tabs"
-              value={statusFilter}
-              onChange={setStatusFilter}
-              options={[
-                { id: "ALL", label: "All Jobs", badge: jobs.length },
-                { id: "ACTIVE", label: "Active", badge: activeJobsCount },
-                {
-                  id: "COMPLETED",
-                  label: "Completed",
-                  badge: jobs.filter((j) => j.status === "COMPLETED").length,
-                },
-              ]}
-            />
-            <SearchInput
-              value={search}
-              onChange={setSearch}
-              placeholder="Search jobs..."
-              className="w-full sm:w-56"
-            />
+      {/* Main Content Area */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="lg:col-span-8 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="type-section-title text-[var(--text-primary)]">Recent Jobs</h2>
+            <Link href="/dashboard/jobs" className="text-xs text-[var(--accent-violet)] hover:underline">
+              All jobs
+            </Link>
           </div>
-
           {loading ? (
-            <LoadingSkeleton lines={5} />
+            <LoadingSkeleton lines={4} />
           ) : (
             <DataTable
               columns={jobColumns}
-              rows={filteredJobs}
+              rows={jobs.slice(0, 6)}
               rowKey={(r) => r.id}
               emptyState={
                 <EmptyState
-                  title="No rendering jobs match"
-                  description="Submit your first job to verify deadlines and lock simulated GPU capacity."
-                  action={
-                    <Link href="/dashboard/jobs/new">
-                      <Button>Create Rendering Job</Button>
-                    </Link>
-                  }
+                  title="No rendering jobs yet"
+                  description="Create your first job to verify deadline feasibility."
                 />
               }
             />
           )}
         </div>
 
-        <div className="xl:col-span-4 space-y-4">
-          <Card className="p-5 space-y-3">
+        <div className="lg:col-span-4 space-y-5">
+          <Card className="p-4 space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="type-section-title text-white">Simulated Cluster Pool</h2>
-              <DemoDataBadge label="LOCAL SIMULATION" />
+              <h2 className="type-section-title text-[var(--text-primary)]">GPU Capacity</h2>
+              <span className="text-[11px] font-mono-tabular text-[var(--text-tertiary)]">
+                Simulated
+              </span>
             </div>
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               {(capacity?.clusters ?? []).map((c) => (
                 <div key={c.id} className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-[var(--text-secondary)]">{c.code}</span>
-                    <span className="font-mono-tabular text-white">
-                      {c.availableNodes}/{c.totalNodes} GPUs free
+                    <span className="font-mono-tabular text-[var(--text-primary)]">
+                      {c.availableNodes}/{c.totalNodes} free
                     </span>
                   </div>
-                  <ProgressBar
-                    value={c.utilizationPct}
-                    tone={c.utilizationPct > 80 ? "warning" : "cyan"}
-                  />
+                  <ProgressBar value={c.utilizationPct} tone="violet" />
                 </div>
               ))}
             </div>
           </Card>
 
-          <Card className="p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="type-section-title text-white">Usage Trend (Preview)</h2>
-              <DemoDataBadge label="Chart Preview" />
-            </div>
-            <UsageAreaChart height={200} />
+          <Card className="p-4 space-y-3">
+            <h2 className="type-section-title text-[var(--text-primary)]">Upcoming Deadlines</h2>
+            {upcomingDeadlines.length === 0 ? (
+              <p className="text-xs text-[var(--text-tertiary)]">No active scheduled deadlines.</p>
+            ) : (
+              <div className="space-y-2">
+                {upcomingDeadlines.map((j) => (
+                  <Link
+                    key={j.id}
+                    href={`/dashboard/jobs/${j.id}`}
+                    className="flex items-center justify-between rounded-[10px] px-2.5 py-2 hover:bg-[var(--bg-interactive)] transition-colors text-xs"
+                  >
+                    <span className="font-medium text-[var(--text-primary)] truncate pr-2">
+                      {j.jobCode}
+                    </span>
+                    <span className="font-mono-tabular text-[var(--text-secondary)] shrink-0">
+                      {j.promisedDeliveryAt
+                        ? new Date(j.promisedDeliveryAt).toLocaleString([], {
+                            month: "short",
+                            day: "numeric",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })
+                        : "—"}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            )}
           </Card>
         </div>
+      </div>
+
+      {/* Recent Invoices */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="type-section-title text-[var(--text-primary)]">Recent Invoices</h2>
+          <Link href="/dashboard/invoices" className="text-xs text-[var(--accent-violet)] hover:underline">
+            All invoices
+          </Link>
+        </div>
+        {recentInvoices.length === 0 ? (
+          <Card className="p-5 text-xs text-[var(--text-secondary)]">No issued invoices yet.</Card>
+        ) : (
+          <Card className="divide-y divide-[var(--border-subtle)] overflow-hidden">
+            {recentInvoices.map((inv) => (
+              <div
+                key={inv.id}
+                className="flex items-center justify-between gap-3 px-4 py-3 text-xs"
+              >
+                <span className="font-mono-tabular font-medium text-[var(--text-primary)]">
+                  {inv.invoiceNumber}
+                </span>
+                <div className="flex items-center gap-3">
+                  <StatusBadge label={inv.status} />
+                  <span className="font-mono-tabular font-semibold text-[var(--text-primary)]">
+                    {formatMoneyMinor(inv.totalMinor, (inv.currency || "USD") as SupportedCurrency)}
+                  </span>
+                  <Link
+                    href="/dashboard/invoices"
+                    className="text-[var(--accent-violet)] hover:underline"
+                  >
+                    View
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </Card>
+        )}
       </div>
     </div>
   );

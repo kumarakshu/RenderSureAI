@@ -560,9 +560,17 @@ export async function seedDatabase(client: PrismaClient = prisma) {
     });
   }
 
+  const in7Days = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+
   const nebulaInv = await client.invoice.upsert({
     where: { invoiceNumber: "INV-DEMO-0112" },
-    update: {},
+    update: {
+      subtotalMinor: 16524,
+      amountPaidMinor: 16524,
+      dueAt: yesterday,
+      reconciledAt: yesterday,
+      isDemo: true,
+    },
     create: {
       id: "inv_nebula_0112",
       companyId: nebula.id,
@@ -571,12 +579,18 @@ export async function seedDatabase(client: PrismaClient = prisma) {
       status: "PAID",
       quotedMinor: 17640,
       actualUsageMinor: 16524,
+      subtotalMinor: 16524,
+      taxMinor: 0,
       adjustmentMinor: -1116,
       slaCreditMinor: 0,
+      amountPaidMinor: 16524,
       totalMinor: 16524,
       currency: "USD",
       issuedAt: yesterday,
+      dueAt: yesterday,
       paidAt: yesterday,
+      reconciledAt: yesterday,
+      isDemo: true,
       lineItems: {
         create: [
           {
@@ -600,9 +614,18 @@ export async function seedDatabase(client: PrismaClient = prisma) {
     },
   });
 
+  await client.renderingUsage.updateMany({
+    where: { idempotencyKey: "usage_demo_nebula_0409", invoiceId: null },
+    data: { invoiceId: nebulaInv.id },
+  });
+
   await client.invoice.upsert({
     where: { invoiceNumber: "INV-DEMO-0205" },
-    update: {},
+    update: {
+      subtotalMinor: 19620,
+      dueAt: in7Days,
+      isDemo: true,
+    },
     create: {
       id: "inv_krono_0205",
       companyId: krono.id,
@@ -611,11 +634,16 @@ export async function seedDatabase(client: PrismaClient = prisma) {
       status: "OPEN",
       quotedMinor: 19620,
       actualUsageMinor: 19620,
+      subtotalMinor: 19620,
+      taxMinor: 0,
       adjustmentMinor: 0,
       slaCreditMinor: 0,
+      amountPaidMinor: 0,
       totalMinor: 19620,
       currency: "EUR",
       issuedAt: now,
+      dueAt: in7Days,
+      isDemo: true,
     },
   });
 
