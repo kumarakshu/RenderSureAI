@@ -40,14 +40,14 @@ flowchart LR
   - Build `/login`, `/register`, session cookie middleware, and RBAC guards (`requireAuth`, `requireRole`, strict `companyId` isolation).
 - **Exit Gate**: `npx prisma migrate dev` & `npx prisma db seed` succeed cleanly; auth + RBAC isolation verified.
 
-### PHASE 4: Pricing, GPU Simulation & Scheduling Engine
+### PHASE 4: Pricing, GPU Simulation & Scheduling Engine *(Complete)*
 - **Dependencies**: Phase 3 (`PRICING_ENGINE.md`, `SCHEDULING_ENGINE.md`).
 - **Scope**:
-  - Implement `PricingService` (deterministic compute estimator, 5-item quote math, 18% margin floor, `STANDARD`/`PRIORITY`/`RUSH` lanes).
-  - Implement `GPUInfrastructureService`, `CapacityReservationService` (atomic overlap-free `$transaction`), and `SchedulingService` (**Deadline Guarantee Engine**).
-  - Implement `LocalRenderSimulator` worker (`IRenderExecutor` contract + frame progress ticks + pause/resume/retry + resource release).
-  - Wire `/capacity`, `/pricing` estimator, `/admin/gpu-clusters`, `/admin/infrastructure`, and `/admin/queue` to real DB state.
-- **Exit Gate**: Unit tests verify pricing determinism & infeasible deadline rejection; integration test confirms zero double-booking under concurrent reservations.
+  - Implemented `PricingEngine` (deterministic compute estimator, 5-item quote math, 18% margin floor, `STANDARD`/`PRIORITY`/`RUSH` lanes).
+  - Implemented `GPUClusterService`, `GPUResourceService`, `GPUCapacityService`, `CapacityReservationService`, `DeadlineGuaranteeService`, and `RenderingSchedulerService`.
+  - Implemented `RenderingJobService`, `RenderingQuoteService`, `UsageMeteringService`, and `LocalRenderSimulator` (`IRenderExecutor`).
+  - Wired `/dashboard/*` and `/admin/*` rendering, queue, cluster, quote, and usage views to real API routes.
+- **Exit Gate**: Verified via 22 passing automated tests, `tsc --noEmit`, `eslint`, `next build --webpack`, and live HTTP verification.
 
 ### PHASE 5: Job Management, SLA & Billing Workflows
 - **Dependencies**: Phase 4 (`BUSINESS_WORKFLOWS.md`).

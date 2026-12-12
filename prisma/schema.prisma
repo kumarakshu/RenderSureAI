@@ -100,6 +100,9 @@ model RenderingJob {
   promisedDeliveryAt  DateTime?
   estimatedGpuMinutes Int
   actualGpuMinutes    Int       @default(0)
+  assignedClusterCode String?
+  queuePosition       Int?
+  failureReason       String?
   retryCount          Int       @default(0)
   maxRetries          Int       @default(2)
   version             Int       @default(1)
@@ -304,6 +307,8 @@ model RenderingUsage {
   jobId              String
   companyId          String
   gpuResourceId      String
+  idempotencyKey     String?  @unique
+  usageType          String   @default("RENDER_EXECUTION") // RENDER_EXECUTION | RETRY_COMPUTE
   framesRendered     Int
   gpuMinutesConsumed Float
   billableMinutes    Int

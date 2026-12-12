@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { PageHeading } from "@/components/ui/Card";
@@ -10,18 +10,47 @@ import { DemoDataBadge, StatusBadge } from "@/components/ui/StatusBadge";
 import { ProgressBar } from "@/components/ui/MetricCard";
 import { Tabs } from "@/components/ui/Tabs";
 import { SearchInput } from "@/components/ui/SearchInput";
-import { EmptyState } from "@/components/ui/EmptyState";
-import { DEMO_JOBS } from "@/lib/demo/mock-data";
-import { formatMoneyMinor } from "@/lib/utils/format";
-import type { DemoJob } from "@/types/rendersure";
+import { EmptyState, LoadingSkeleton } from "@/components/ui/EmptyState";
+import { formatMoneyMinor, type SupportedCurrency } from "@/lib/utils/format";
+
+interface JobRow {
+  id: string;
+  jobCode: string;
+  title: string;
+  engine: string;
+  resolutionWidth: number;
+  resolutionHeight: number;
+  samplesPerFrame: number;
+  totalFrames: number;
+  completedFrames: number;
+  lane: string;
+  status: string;
+  assignedClusterCode: string | null;
+  queuePosition: number | null;
+  quotes: Array<{
+    totalMinor: number;
+    currency: string;
+  }>;
+}
 
 export default function DashboardJobsPage() {
+  const [jobs, setJobs] = useState<JobRow[]>([]);
+  const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState("ALL");
   const [lane, setLane] = useState("ALL");
   const [query, setQuery] = useState("");
 
+  useEffect(() => {
+    fetch("/api/rendering/jobs", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.jobs) setJobs(data.jobs);
+      })
+      .finally(() => setLoading(false));
+  }, []);
+
   const rows = useMemo(() => {
-    return DEMO_JOBS.filter((j) => {
+    return jobs.filter((j) => {
       const okTab =
         tab === "ALL" ||
         (tab === "ACTIVE" && ["RENDERING", "SCHEDULED", "QUEUED"].includes(j.status)) ||
@@ -33,9 +62,9 @@ export default function DashboardJobsPage() {
         j.jobCode.toLowerCase().includes(query.toLowerCase());
       return okTab && okLane && okQuery;
     });
-  }, [tab, lane, query]);
+  }, [jobs, tab, lane, query]);
 
-  const columns: DataTableColumn<DemoJob>[] = [
+  const columns: DataTableColumn<JobRow>[] = [
     {
       key: "code",
       header: "Job",
@@ -45,7 +74,7 @@ export default function DashboardJobsPage() {
             {r.title}
           </Link>
           <span className="block text-xs font-mono-tabular text-[var(--text-tertiary)]">
-            {r.jobCode} · {r.engine} · {r.resolution} · {r.samplesPerFrame} spp
+            {r.jobCode} · {r.engine} · {r.resolutionWidth}×{r.resolutionHeight} · {r.samplesPerFrame} spp
           </span>
         </div>
       ),
@@ -53,14 +82,19 @@ export default function DashboardJobsPage() {
     { key: "lane", header: "Lane", render: (r) => <StatusBadge label={r.lane} /> },
     {
       key: "cluster",
-      header: "Cluster",
-      render: (r) => <span className="font-mono-tabular text-xs text-cyan-300">{r.clusterCode}</span>,
+      header: "Cluster / Queue",
+      render: (r) => (
+        <span className="font-mono-tabular text-xs text-cyan-300">
+          {r.assignedClusterCode ?? "Unassigned"}
+          {r.queuePosition ? ` · #${r.queuePosition}` : ""}
+        </span>
+      ),
     },
     {
       key: "progress",
-      header: "Frames",
+      header: "Frames (Simulated)",
       render: (r) => {
-        const pct = Math.round((r.completedFrames / r.totalFrames) * 100);
+        const pct = Math.round((r.completedFrames / Math.max(1, r.totalFrames)) * 100);
         return (
           <div className="w-32 space-y-1">
             <ProgressBar value={pct} tone={r.status === "COMPLETED" ? "healthy" : "cyan"} />
@@ -71,12 +105,23 @@ export default function DashboardJobsPage() {
         );
       },
     },
-    { key: "status", header: "Status", render: (r) => <StatusBadge label={r.status} pulse={r.status === "RENDERING"} /> },
+    {
+      key: "status",
+      header: "Status",
+      render: (r) => <StatusBadge label={r.status} pulse={r.status === "RENDERING"} />,
+    },
     {
       key: "quote",
       header: "Quote",
       align: "right",
-      render: (r) => <span className="font-mono-tabular font-semibold">{formatMoneyMinor(r.quotedMinor)}</span>,
+      render: (r) => {
+        const q = r.quotes[0];
+        return (
+          <span className="font-mono-tabular font-semibold">
+            {q ? formatMoneyMinor(q.totalMinor, q.currency as SupportedCurrency) : "—"}
+          </span>
+        );
+      },
     },
   ];
 
@@ -84,8 +129,8 @@ export default function DashboardJobsPage() {
     <div className="space-y-6">
       <PageHeading
         title="Rendering Jobs"
-        description="Track active frames, cluster reservations, and SLA progress across all studio submissions."
-        badge={<DemoDataBadge />}
+        description="Tenant-scoped rendering jobs persisted in SQLite with local GPU simulation tracking."
+        badge={<DemoDataBadge label="SIMULATED GPU · DB LIVE" />}
         actions={
           <Link href="/dashboard/jobs/new">
             <Button leftIcon={<Plus className="h-4 w-4" />}>New Rendering Job</Button>
@@ -100,9 +145,19 @@ export default function DashboardJobsPage() {
             value={tab}
             onChange={setTab}
             options={[
-              { id: "ALL", label: "All", badge: DEMO_JOBS.length },
-              { id: "ACTIVE", label: "Active", badge: 4 },
-              { id: "COMPLETED", label: "Completed", badge: 2 },
+              { id: "ALL", label: "All", badge: jobs.length },
+              {
+                id: "ACTIVE",
+                label: "Active",
+                badge: jobs.filter((j) =>
+                  ["RENDERING", "SCHEDULED", "QUEUED"].includes(j.status)
+                ).length,
+              },
+              {
+                id: "COMPLETED",
+                label: "Completed",
+                badge: jobs.filter((j) => j.status === "COMPLETED").length,
+              },
             ]}
           />
           <select
@@ -126,22 +181,26 @@ export default function DashboardJobsPage() {
         />
       </div>
 
-      <DataTable
-        columns={columns}
-        rows={rows}
-        rowKey={(r) => r.id}
-        emptyState={
-          <EmptyState
-            title="No matching rendering jobs"
-            description="Adjust your search query or status filter to inspect other studio jobs."
-            action={
-              <Button variant="secondary" onClick={() => { setTab("ALL"); setLane("ALL"); setQuery(""); }}>
-                Reset Filters
-              </Button>
-            }
-          />
-        }
-      />
+      {loading ? (
+        <LoadingSkeleton lines={5} />
+      ) : (
+        <DataTable
+          columns={columns}
+          rows={rows}
+          rowKey={(r) => r.id}
+          emptyState={
+            <EmptyState
+              title="No matching rendering jobs"
+              description="Create a new rendering job or reset filters."
+              action={
+                <Button variant="secondary" onClick={() => { setTab("ALL"); setLane("ALL"); setQuery(""); }}>
+                  Reset Filters
+                </Button>
+              }
+            />
+          }
+        />
+      )}
     </div>
   );
 }

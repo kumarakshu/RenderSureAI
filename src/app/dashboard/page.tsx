@@ -1,41 +1,92 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import {
-  Activity,
-  Clock,
-  Cpu,
-  DollarSign,
-  Plus,
-  Receipt,
-  ShieldCheck,
-} from "lucide-react";
+import { Activity, Clock, Cpu, DollarSign, Plus, ShieldCheck } from "lucide-react";
 import { Card, PageHeading } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { MetricCard, ProgressBar } from "@/components/ui/MetricCard";
 import { DemoDataBadge, StatusBadge } from "@/components/ui/StatusBadge";
-import { useSessionUser } from "@/components/auth/SessionProvider";
 import { DataTable, type DataTableColumn } from "@/components/ui/DataTable";
 import { Tabs } from "@/components/ui/Tabs";
 import { SearchInput } from "@/components/ui/SearchInput";
-import { SpendByLaneChart, UsageAreaChart } from "@/components/charts/RenderCharts";
-import {
-  DEMO_AUDIT_LOGS,
-  DEMO_CLUSTERS,
-  DEMO_INVOICES,
-  DEMO_JOBS,
-} from "@/lib/demo/mock-data";
-import { formatMoneyMinor } from "@/lib/utils/format";
-import type { DemoJob } from "@/types/rendersure";
+import { EmptyState, LoadingSkeleton } from "@/components/ui/EmptyState";
+import { UsageAreaChart } from "@/components/charts/RenderCharts";
+import { useSessionUser } from "@/components/auth/SessionProvider";
+import { formatMoneyMinor, type SupportedCurrency } from "@/lib/utils/format";
+
+interface ApiJob {
+  id: string;
+  jobCode: string;
+  title: string;
+  engine: string;
+  resolutionWidth: number;
+  resolutionHeight: number;
+  totalFrames: number;
+  completedFrames: number;
+  lane: string;
+  status: string;
+  assignedClusterCode: string | null;
+  queuePosition: number | null;
+  promisedDeliveryAt: string | null;
+  estimatedGpuMinutes: number;
+  actualGpuMinutes: number;
+  quotes: Array<{
+    totalMinor: number;
+    currency: string;
+    status: string;
+  }>;
+}
+
+interface CapacitySummary {
+  totalNodes: number;
+  availableNodes: number;
+  utilizationPct: number;
+  clusters: Array<{
+    id: string;
+    code: string;
+    availableNodes: number;
+    totalNodes: number;
+    utilizationPct: number;
+  }>;
+}
 
 export default function CustomerDashboardPage() {
   const sessionUser = useSessionUser();
+  const [jobs, setJobs] = useState<ApiJob[]>([]);
+  const [capacity, setCapacity] = useState<CapacitySummary | null>(null);
+  const [totalActualMin, setTotalActualMin] = useState(0);
+  const [totalCostMinor, setTotalCostMinor] = useState(0);
+  const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [search, setSearch] = useState("");
 
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      fetch("/api/rendering/jobs", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/rendering/usage", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/infrastructure/capacity", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
+    ])
+      .then(([jobsData, usageData, capData]) => {
+        if (!active) return;
+        if (jobsData?.jobs) setJobs(jobsData.jobs);
+        if (usageData) {
+          setTotalActualMin(usageData.totalActualSimulatedMinutes ?? 0);
+          setTotalCostMinor(usageData.totalSimulatedCostMinor ?? 0);
+        }
+        if (capData) setCapacity(capData);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const filteredJobs = useMemo(() => {
-    return DEMO_JOBS.filter((job) => {
+    return jobs.filter((job) => {
       const matchesStatus =
         statusFilter === "ALL" ||
         (statusFilter === "ACTIVE" &&
@@ -47,9 +98,21 @@ export default function CustomerDashboardPage() {
         job.jobCode.toLowerCase().includes(search.toLowerCase());
       return matchesStatus && matchesSearch;
     });
-  }, [statusFilter, search]);
+  }, [jobs, statusFilter, search]);
 
-  const jobColumns: DataTableColumn<DemoJob>[] = [
+  const activeJobsCount = jobs.filter((j) =>
+    ["RENDERING", "SCHEDULED", "QUEUED"].includes(j.status)
+  ).length;
+
+  const nearestDeadline = jobs.find(
+    (j) =>
+      j.promisedDeliveryAt &&
+      ["RENDERING", "SCHEDULED", "QUEUED"].includes(j.status)
+  );
+
+  const currency = (sessionUser?.companyCurrency as SupportedCurrency) ?? "USD";
+
+  const jobColumns: DataTableColumn<ApiJob>[] = [
     {
       key: "job",
       header: "Render Job",
@@ -62,7 +125,7 @@ export default function CustomerDashboardPage() {
             {row.title}
           </Link>
           <span className="text-xs font-mono-tabular text-[var(--text-tertiary)]">
-            {row.jobCode} · {row.engine} · {row.resolution}
+            {row.jobCode} · {row.engine} · {row.resolutionWidth}×{row.resolutionHeight}
           </span>
         </div>
       ),
@@ -74,17 +137,15 @@ export default function CustomerDashboardPage() {
     },
     {
       key: "progress",
-      header: "Progress",
+      header: "Progress (Simulated)",
       render: (row) => {
-        const pct = Math.round((row.completedFrames / row.totalFrames) * 100);
+        const pct = Math.round((row.completedFrames / Math.max(1, row.totalFrames)) * 100);
         return (
           <div className="w-32 space-y-1">
-            <ProgressBar
-              value={pct}
-              tone={row.status === "COMPLETED" ? "healthy" : "cyan"}
-            />
+            <ProgressBar value={pct} tone={row.status === "COMPLETED" ? "healthy" : "cyan"} />
             <span className="block text-[11px] font-mono-tabular text-[var(--text-secondary)]">
-              {row.completedFrames}/{row.totalFrames} frames ({pct}%)
+              {row.completedFrames}/{row.totalFrames} ({pct}%)
+              {row.queuePosition ? ` · Q#${row.queuePosition}` : ""}
             </span>
           </div>
         );
@@ -92,41 +153,41 @@ export default function CustomerDashboardPage() {
     },
     {
       key: "eta",
-      header: "Deadline / ETA",
+      header: "Promised Deadline",
       render: (row) => (
-        <div className="text-xs font-mono-tabular">
-          <span className="block text-white">{row.promisedDeliveryAt}</span>
-          <span className="block text-[var(--text-tertiary)]">{row.projectedEtaLabel}</span>
-        </div>
+        <span className="text-xs font-mono-tabular text-white">
+          {row.promisedDeliveryAt
+            ? new Date(row.promisedDeliveryAt).toLocaleString()
+            : "Pending Quote"}
+        </span>
       ),
     },
     {
       key: "status",
       header: "Status",
-      render: (row) => (
-        <StatusBadge label={row.status} pulse={row.status === "RENDERING"} />
-      ),
+      render: (row) => <StatusBadge label={row.status} pulse={row.status === "RENDERING"} />,
     },
     {
       key: "quote",
-      header: "Locked Quote",
+      header: "Quote",
       align: "right",
-      render: (row) => (
-        <span className="font-mono-tabular font-semibold text-white">
-          {formatMoneyMinor(row.quotedMinor)}
-        </span>
-      ),
+      render: (row) => {
+        const q = row.quotes[0];
+        return (
+          <span className="font-mono-tabular font-semibold text-white">
+            {q ? formatMoneyMinor(q.totalMinor, q.currency as SupportedCurrency) : "—"}
+          </span>
+        );
+      },
     },
   ];
-
-  const latestInvoice = DEMO_INVOICES[0];
 
   return (
     <div className="space-y-6">
       <PageHeading
         title="Studio Overview"
-        description={`Signed in as ${sessionUser?.fullName ?? "Studio Member"} (${sessionUser?.role ?? "CUSTOMER"}) · ${sessionUser?.companyName ?? "RenderSure Workspace"}. Metrics below remain demo telemetry until Phase 4–5.`}
-        badge={<DemoDataBadge label="Auth Live · Demo Telemetry" />}
+        description={`Signed in as ${sessionUser?.fullName ?? "Studio Member"} (${sessionUser?.role ?? "CUSTOMER"}) · ${sessionUser?.companyName ?? "RenderSure Workspace"}.`}
+        badge={<DemoDataBadge label="SIMULATED GPU · DB LIVE" />}
         actions={
           <Link href="/dashboard/jobs/new">
             <Button leftIcon={<Plus className="h-4 w-4" />}>New Rendering Job</Button>
@@ -134,54 +195,51 @@ export default function CustomerDashboardPage() {
         }
       />
 
-      {/* 5 KPI Cards (Part 6) */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <MetricCard
           label="Active Jobs"
-          numericValue={4}
-          delta="2 Running"
+          numericValue={activeJobsCount}
+          delta={`${jobs.length} Total`}
           deltaTone="positive"
-          subtitle="2 active · 1 scheduled · 1 queued"
+          subtitle="Running, scheduled & queued"
           icon={<Cpu className="h-4 w-4" />}
         />
         <MetricCard
-          label="GPU Minutes Used"
-          numericValue={14820}
-          delta="+14.2%"
-          deltaTone="neutral"
-          subtitle="Month-to-date simulated compute"
+          label="Simulated GPU-Min"
+          numericValue={totalActualMin}
+          subtitle="Metered from local simulator"
           icon={<Activity className="h-4 w-4" />}
         />
         <MetricCard
-          label="Monthly Spend"
-          numericValue={3142.8}
-          prefix="$"
-          decimals={2}
-          delta="Demo USD"
-          deltaTone="neutral"
-          subtitle="Reconciled across 11 invoices"
+          label="Metered Cost"
+          value={formatMoneyMinor(totalCostMinor, currency)}
+          subtitle="Integer minor-unit ledger"
           icon={<DollarSign className="h-4 w-4" />}
         />
         <MetricCard
-          label="Upcoming Deadlines"
-          value="16:30 UTC"
-          delta="18m Buffer"
-          deltaTone="positive"
-          subtitle="Nearest: RS-2026-0412 (Rush)"
+          label="Next Deadline"
+          value={
+            nearestDeadline?.promisedDeliveryAt
+              ? new Date(nearestDeadline.promisedDeliveryAt).toLocaleTimeString([], {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })
+              : "None Active"
+          }
+          subtitle={nearestDeadline?.jobCode ?? "Submit a job to schedule"}
           icon={<Clock className="h-4 w-4" />}
         />
         <MetricCard
-          label="SLA Success Rate"
-          numericValue={100}
-          suffix="%"
-          delta="Protected"
-          deltaTone="positive"
-          subtitle="All active jobs within SLA window"
+          label="Available Pool"
+          numericValue={capacity?.availableNodes ?? 0}
+          suffix=" GPUs"
+          delta={`${capacity?.utilizationPct ?? 0}% load`}
+          deltaTone="neutral"
+          subtitle="LOCAL SIMULATION"
           icon={<ShieldCheck className="h-4 w-4" />}
         />
       </div>
 
-      {/* Primary Operational Split: Jobs Table + Upcoming Deadlines & Cluster Overview */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <div className="xl:col-span-8 space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -190,9 +248,13 @@ export default function CustomerDashboardPage() {
               value={statusFilter}
               onChange={setStatusFilter}
               options={[
-                { id: "ALL", label: "All Jobs", badge: DEMO_JOBS.length },
-                { id: "ACTIVE", label: "Active", badge: 4 },
-                { id: "COMPLETED", label: "Completed", badge: 2 },
+                { id: "ALL", label: "All Jobs", badge: jobs.length },
+                { id: "ACTIVE", label: "Active", badge: activeJobsCount },
+                {
+                  id: "COMPLETED",
+                  label: "Completed",
+                  badge: jobs.filter((j) => j.status === "COMPLETED").length,
+                },
               ]}
             />
             <SearchInput
@@ -203,49 +265,36 @@ export default function CustomerDashboardPage() {
             />
           </div>
 
-          <DataTable
-            columns={jobColumns}
-            rows={filteredJobs}
-            rowKey={(r) => r.id}
-          />
+          {loading ? (
+            <LoadingSkeleton lines={5} />
+          ) : (
+            <DataTable
+              columns={jobColumns}
+              rows={filteredJobs}
+              rowKey={(r) => r.id}
+              emptyState={
+                <EmptyState
+                  title="No rendering jobs match"
+                  description="Submit your first job to verify deadlines and lock simulated GPU capacity."
+                  action={
+                    <Link href="/dashboard/jobs/new">
+                      <Button>Create Rendering Job</Button>
+                    </Link>
+                  }
+                />
+              }
+            />
+          )}
         </div>
 
-        {/* Upcoming Deadlines & Cluster Availability */}
         <div className="xl:col-span-4 space-y-4">
-          <Card className="p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="type-section-title text-white">Upcoming Deadlines</h2>
-              <DemoDataBadge />
-            </div>
-            <div className="space-y-3">
-              {DEMO_JOBS.slice(0, 3).map((job) => (
-                <Link
-                  key={job.id}
-                  href={`/dashboard/jobs/${job.id}`}
-                  className="block rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-inset)] p-3 hover:border-violet-400/40 transition-colors"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-white truncate">{job.title}</span>
-                    <StatusBadge label={job.lane} />
-                  </div>
-                  <div className="mt-2 flex items-center justify-between text-[11px] font-mono-tabular text-[var(--text-secondary)]">
-                    <span>Promised: {job.promisedDeliveryAt}</span>
-                    <span className="text-emerald-300">{job.projectedEtaLabel}</span>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          </Card>
-
           <Card className="p-5 space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="type-section-title text-white">Cluster Availability</h2>
-              <Link href="/capacity" className="text-xs text-cyan-300 hover:underline">
-                Explorer
-              </Link>
+              <h2 className="type-section-title text-white">Simulated Cluster Pool</h2>
+              <DemoDataBadge label="LOCAL SIMULATION" />
             </div>
             <div className="space-y-3">
-              {DEMO_CLUSTERS.map((c) => (
+              {(capacity?.clusters ?? []).map((c) => (
                 <div key={c.id} className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-[var(--text-secondary)]">{c.code}</span>
@@ -261,95 +310,13 @@ export default function CustomerDashboardPage() {
               ))}
             </div>
           </Card>
-        </div>
-      </div>
 
-      {/* Analytics + Usage Breakdown + Invoice Preview + Recent Activity */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <Card className="p-5 lg:col-span-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="type-section-title text-white">GPU Usage by Lane (7 Days)</h2>
-              <p className="text-xs text-[var(--text-tertiary)]">
-                Simulated GPU-minutes consumed across Standard, Priority, and Rush
-              </p>
-            </div>
-            <DemoDataBadge />
-          </div>
-          <UsageAreaChart height={250} />
-        </Card>
-
-        <Card className="p-5 lg:col-span-3 space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="type-section-title text-white">Usage Breakdown</h2>
-            <DemoDataBadge label="Demo" />
-          </div>
-          <SpendByLaneChart height={190} />
-          <div className="space-y-1 text-xs font-mono-tabular">
-            <div className="flex justify-between text-[var(--text-secondary)]">
-              <span>Standard</span>
-              <span className="text-blue-300">44%</span>
-            </div>
-            <div className="flex justify-between text-[var(--text-secondary)]">
-              <span>Priority</span>
-              <span className="text-violet-300">36%</span>
-            </div>
-            <div className="flex justify-between text-[var(--text-secondary)]">
-              <span>Rush</span>
-              <span className="text-cyan-300">20%</span>
-            </div>
-          </div>
-        </Card>
-
-        <div className="lg:col-span-3 space-y-4">
           <Card className="p-5 space-y-3">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Receipt className="h-4 w-4 text-cyan-300" />
-                <h2 className="text-sm font-semibold text-white">Latest Invoice Preview</h2>
-              </div>
-              <StatusBadge label={latestInvoice.status} />
+              <h2 className="type-section-title text-white">Usage Trend (Preview)</h2>
+              <DemoDataBadge label="Chart Preview" />
             </div>
-            <div className="space-y-1 text-xs font-mono-tabular">
-              <div className="flex justify-between text-[var(--text-secondary)]">
-                <span>Invoice</span>
-                <span className="text-white">{latestInvoice.invoiceNumber}</span>
-              </div>
-              <div className="flex justify-between text-[var(--text-secondary)]">
-                <span>Quoted</span>
-                <span>{formatMoneyMinor(latestInvoice.quotedMinor)}</span>
-              </div>
-              <div className="flex justify-between text-emerald-300">
-                <span>Usage Credit</span>
-                <span>{formatMoneyMinor(latestInvoice.adjustmentMinor, "USD", true)}</span>
-              </div>
-              <div className="flex justify-between pt-2 border-t border-[var(--border-subtle)] text-sm font-bold text-white">
-                <span>Settled</span>
-                <span>{formatMoneyMinor(latestInvoice.totalMinor)}</span>
-              </div>
-            </div>
-            <Link href="/dashboard/invoices" className="block">
-              <Button variant="secondary" size="sm" className="w-full">
-                View Reconciled Invoices
-              </Button>
-            </Link>
-          </Card>
-
-          <Card className="p-5 space-y-3">
-            <h2 className="text-sm font-semibold text-white">Recent Activity</h2>
-            <ul className="space-y-2.5">
-              {DEMO_AUDIT_LOGS.slice(0, 3).map((evt) => (
-                <li key={evt.id} className="text-xs border-l-2 border-violet-400/50 pl-2.5">
-                  <span className="block font-medium text-white">{evt.action}</span>
-                  <span className="block text-[var(--text-secondary)] line-clamp-2">
-                    {evt.summary}
-                  </span>
-                  <span className="text-[10px] text-[var(--text-tertiary)]">
-                    {evt.timestampLabel}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <UsageAreaChart height={200} />
           </Card>
         </div>
       </div>

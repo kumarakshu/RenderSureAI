@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "db:migrate": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
-    "test": "tsx --test tests/**/*.test.ts"
+    "test": "tsx --test --test-concurrency=1 tests/phase3/password.test.ts tests/phase3/auth-rbac.test.ts tests/phase3/tenant-isolation.test.ts tests/phase3/database-security.test.ts tests/phase4/pricing.test.ts tests/phase4/deadline.test.ts tests/phase4/scheduler-concurrency.test.ts tests/phase4/lifecycle-quotes-usage.test.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

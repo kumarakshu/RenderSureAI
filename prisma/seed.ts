@@ -331,6 +331,7 @@ export async function seedDatabase(client: PrismaClient = prisma) {
       promisedDeliveryAt: in4Hours,
       estimatedGpuMinutes: 780,
       actualGpuMinutes: 562,
+      assignedClusterCode: "CLUSTER-A",
       startedAt: new Date(now.getTime() - 60 * 60 * 1000),
     },
   });
@@ -357,6 +358,7 @@ export async function seedDatabase(client: PrismaClient = prisma) {
       promisedDeliveryAt: yesterday,
       estimatedGpuMinutes: 620,
       actualGpuMinutes: 558,
+      assignedClusterCode: "CLUSTER-A",
       startedAt: new Date(yesterday.getTime() - 3 * 60 * 60 * 1000),
       completedAt: new Date(yesterday.getTime() - 25 * 60 * 1000),
     },
@@ -384,6 +386,7 @@ export async function seedDatabase(client: PrismaClient = prisma) {
       promisedDeliveryAt: in8Hours,
       estimatedGpuMinutes: 540,
       actualGpuMinutes: 334,
+      assignedClusterCode: "CLUSTER-B",
       startedAt: new Date(now.getTime() - 45 * 60 * 1000),
     },
   });
@@ -463,6 +466,66 @@ export async function seedDatabase(client: PrismaClient = prisma) {
     },
   });
 
+  // 7b. Seed CapacityReservations for active demo jobs (idempotent)
+  const existingNebulaRes = await client.capacityReservation.count({
+    where: { jobId: nebulaJob1.id },
+  });
+  if (existingNebulaRes === 0) {
+    const clANodes = await client.gPUResource.findMany({
+      where: { clusterId: "cl_a_us_east", status: "ACTIVE_RENDER" },
+      take: 4,
+    });
+    for (const node of clANodes) {
+      await client.gPUResource.update({
+        where: { id: node.id },
+        data: { currentJobId: nebulaJob1.id },
+      });
+      await client.capacityReservation.create({
+        data: {
+          jobId: nebulaJob1.id,
+          quoteId: nebulaQuote.id,
+          gpuResourceId: node.id,
+          companyId: nebula.id,
+          status: "ACTIVE",
+          windowStartAt: new Date(now.getTime() - 60 * 60 * 1000),
+          windowEndAt: in4Hours,
+          reservedMinutes: 195,
+        },
+      });
+    }
+  }
+
+  const kronoQuoteRecord = await client.renderingQuote.findUnique({
+    where: { quoteCode: "QT-DEMO-3011" },
+  });
+  const existingKronoRes = await client.capacityReservation.count({
+    where: { jobId: kronoJob1.id },
+  });
+  if (existingKronoRes === 0 && kronoQuoteRecord) {
+    const clBNodes = await client.gPUResource.findMany({
+      where: { clusterId: "cl_b_eu_central", status: "ACTIVE_RENDER" },
+      take: 4,
+    });
+    for (const node of clBNodes) {
+      await client.gPUResource.update({
+        where: { id: node.id },
+        data: { currentJobId: kronoJob1.id },
+      });
+      await client.capacityReservation.create({
+        data: {
+          jobId: kronoJob1.id,
+          quoteId: kronoQuoteRecord.id,
+          gpuResourceId: node.id,
+          companyId: krono.id,
+          status: "ACTIVE",
+          windowStartAt: new Date(now.getTime() - 45 * 60 * 1000),
+          windowEndAt: in8Hours,
+          reservedMinutes: 135,
+        },
+      });
+    }
+  }
+
   // 8. Usage, Invoices & Payments
   const existingUsageCount = await client.renderingUsage.count({
     where: { jobId: nebulaJob2.id },
@@ -473,6 +536,8 @@ export async function seedDatabase(client: PrismaClient = prisma) {
         jobId: nebulaJob2.id,
         companyId: nebula.id,
         gpuResourceId: firstNodes["CLUSTER-A"],
+        idempotencyKey: "usage_demo_nebula_0409",
+        usageType: "RENDER_EXECUTION",
         framesRendered: 600,
         gpuMinutesConsumed: 558,
         billableMinutes: 558,

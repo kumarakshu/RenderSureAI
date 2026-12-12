@@ -1,33 +1,125 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import {
-  Activity,
-  AlertTriangle,
-  Clock,
-  Cpu,
-  FlaskConical,
-  Layers,
-  ListChecks,
-  ShieldCheck,
-} from "lucide-react";
+import { Activity, Cpu, FlaskConical, Layers, ListChecks, ShieldCheck, Zap } from "lucide-react";
 import { Card, PageHeading } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { MetricCard, ProgressBar } from "@/components/ui/MetricCard";
 import { DemoDataBadge, OpsConsoleBadge, StatusBadge } from "@/components/ui/StatusBadge";
 import { DataTable, type DataTableColumn } from "@/components/ui/DataTable";
-import { ClusterUtilizationChart, UsageAreaChart } from "@/components/charts/RenderCharts";
-import {
-  DEMO_AUDIT_LOGS,
-  DEMO_CLUSTERS,
-  DEMO_JOBS,
-  DEMO_SLA_CASES,
-} from "@/lib/demo/mock-data";
-import type { DemoJob } from "@/types/rendersure";
+import { LoadingSkeleton } from "@/components/ui/EmptyState";
+import { useToast } from "@/components/ui/Toast";
+
+interface AdminCapacityResponse {
+  totalNodes: number;
+  availableNodes: number;
+  activeNodes: number;
+  reservedNodes: number;
+  utilizationPct: number;
+  queueDepthJobs: number;
+  activeJobsCount: number;
+  clusters: Array<{
+    id: string;
+    code: string;
+    name: string;
+    gpuModel: string;
+    totalNodes: number;
+    availableNodes: number;
+    activeNodes: number;
+    utilizationPct: number;
+    healthStatus: string;
+  }>;
+}
+
+interface AdminQueueJob {
+  id: string;
+  jobCode: string;
+  title: string;
+  lane: string;
+  status: string;
+  assignedClusterCode: string | null;
+  queuePosition: number | null;
+  priorityScore: number;
+  promisedDeliveryAt: string | null;
+  company: { name: string };
+}
 
 export function AdminOverviewView() {
-  const queueColumns: DataTableColumn<DemoJob>[] = [
+  const { pushToast } = useToast();
+  const [capacity, setCapacity] = useState<AdminCapacityResponse | null>(null);
+  const [queue, setQueue] = useState<AdminQueueJob[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [ticking, setTicking] = useState(false);
+
+  const loadData = async () => {
+    const [capRes, qRes] = await Promise.all([
+      fetch("/api/admin/infrastructure/capacity", { cache: "no-store" }),
+      fetch("/api/admin/rendering/queue", { cache: "no-store" }),
+    ]);
+    if (capRes.ok) setCapacity(await capRes.json());
+    if (qRes.ok) {
+      const qData = await qRes.json();
+      setQueue(qData.queue ?? []);
+    }
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      fetch("/api/admin/infrastructure/capacity", { cache: "no-store" }).then((r) =>
+        r.ok ? r.json() : null
+      ),
+      fetch("/api/admin/rendering/queue", { cache: "no-store" }).then((r) =>
+        r.ok ? r.json() : null
+      ),
+    ])
+      .then(([capData, qData]) => {
+        if (!active) return;
+        if (capData) setCapacity(capData);
+        if (qData?.queue) setQueue(qData.queue);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleGlobalTick = async () => {
+    setTicking(true);
+    try {
+      const res = await fetch("/api/admin/rendering/tick", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        pushToast({
+          tone: "success",
+          title: `Simulator Tick Processed (${data.processedCount} job(s))`,
+          description: "Simulated GPU execution & reservations updated in SQLite.",
+        });
+        await loadData();
+      }
+    } finally {
+      setTicking(false);
+    }
+  };
+
+  const queueColumns: DataTableColumn<AdminQueueJob>[] = [
+    {
+      key: "pos",
+      header: "Pos",
+      render: (r) => (
+        <span className="font-mono-tabular text-xs font-bold text-cyan-300">
+          #{r.queuePosition ?? "—"}
+        </span>
+      ),
+    },
     {
       key: "code",
       header: "Job / Studio",
@@ -36,7 +128,7 @@ export function AdminOverviewView() {
           <span className="font-mono-tabular text-xs font-semibold text-white block">
             {r.jobCode} · {r.title}
           </span>
-          <span className="text-[11px] text-[var(--text-tertiary)]">{r.studioName}</span>
+          <span className="text-[11px] text-[var(--text-tertiary)]">{r.company.name}</span>
         </div>
       ),
     },
@@ -44,17 +136,17 @@ export function AdminOverviewView() {
     {
       key: "cluster",
       header: "Cluster",
-      render: (r) => <span className="font-mono-tabular text-xs text-cyan-300">{r.clusterCode}</span>,
+      render: (r) => (
+        <span className="font-mono-tabular text-xs text-cyan-300">
+          {r.assignedClusterCode ?? "Pending"}
+        </span>
+      ),
     },
     {
-      key: "deadline",
-      header: "Deadline / ETA",
-      render: (r) => (
-        <div className="text-xs font-mono-tabular">
-          <span className="block text-white">{r.promisedDeliveryAt}</span>
-          <span className="block text-[var(--text-tertiary)]">{r.projectedEtaLabel}</span>
-        </div>
-      ),
+      key: "score",
+      header: "Priority Score",
+      align: "right",
+      render: (r) => <span className="font-mono-tabular text-xs">{r.priorityScore}</span>,
     },
     {
       key: "status",
@@ -67,199 +159,130 @@ export function AdminOverviewView() {
     <div className="space-y-6">
       <PageHeading
         title="Enterprise Infrastructure Overview"
-        description="Global GPU cluster health, queue scheduling pressure, and SLA compliance telemetry."
+        description="Live SQLite GPU capacity simulation, priority queue scheduling, and cluster telemetry."
         badge={
           <div className="flex items-center gap-2">
             <OpsConsoleBadge />
-            <DemoDataBadge label="Demonstration Data" />
+            <DemoDataBadge label="SIMULATED GPU · DB LIVE" />
           </div>
         }
         actions={
-          <Link href="/admin/demo-center">
-            <Button variant="cyan" leftIcon={<FlaskConical className="h-4 w-4" />}>
-              Open Demo Center
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="cyan"
+              disabled={ticking}
+              leftIcon={<Zap className="h-4 w-4" />}
+              onClick={handleGlobalTick}
+            >
+              {ticking ? "Simulating..." : "Run Simulator Tick"}
             </Button>
-          </Link>
+            <Link href="/admin/demo-center">
+              <Button variant="secondary" leftIcon={<FlaskConical className="h-4 w-4" />}>
+                Demo Center
+              </Button>
+            </Link>
+          </div>
         }
       />
 
-      {/* 6 Core Admin KPIs (Part 7) */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        <MetricCard
-          label="Total GPU Capacity"
-          numericValue={64}
-          suffix=" GPUs"
-          subtitle="3 regional clusters (Demo)"
-          icon={<Cpu className="h-4 w-4" />}
-        />
-        <MetricCard
-          label="Available Capacity"
-          numericValue={18}
-          suffix=" GPUs"
-          delta="28.1%"
-          deltaTone="positive"
-          subtitle="Immediate allocation pool"
-          icon={<Activity className="h-4 w-4" />}
-        />
-        <MetricCard
-          label="Reserved Capacity"
-          numericValue={13}
-          suffix=" GPUs"
-          delta="Locked"
-          deltaTone="neutral"
-          subtitle="Zero overlap verified"
-          icon={<Layers className="h-4 w-4" />}
-        />
-        <MetricCard
-          label="Active Jobs"
-          numericValue={2}
-          delta="32 GPUs busy"
-          deltaTone="neutral"
-          subtitle="Executing frame batches"
-          icon={<Clock className="h-4 w-4" />}
-        />
-        <MetricCard
-          label="Queue Length"
-          numericValue={2}
-          delta="~14m wait"
-          deltaTone="warning"
-          subtitle="Scheduled & queued jobs"
-          icon={<ListChecks className="h-4 w-4" />}
-        />
-        <MetricCard
-          label="SLA Success Rate"
-          numericValue={99.4}
-          decimals={1}
-          suffix="%"
-          delta="1 Breach (Demo)"
-          deltaTone="positive"
-          subtitle="Policy-monitored globally"
-          icon={<ShieldCheck className="h-4 w-4" />}
-        />
-      </div>
-
-      {/* Three Demo Clusters Monitoring Panel */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="type-section-title text-white">GPU Cluster Monitoring (Demonstration Data)</h2>
-          <Link href="/admin/clusters" className="text-xs text-cyan-300 hover:underline">
-            Manage Clusters →
-          </Link>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-          {DEMO_CLUSTERS.map((c) => (
-            <Card key={c.id} className="p-5 space-y-4">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <h3 className="text-sm font-semibold text-white">{c.name}</h3>
-                  <p className="text-xs text-[var(--text-tertiary)]">
-                    {c.gpuModel} · {c.totalNodes} GPUs
-                  </p>
-                </div>
-                <StatusBadge label={c.healthStatus} pulse={c.healthStatus === "HEALTHY"} />
-              </div>
-
-              <ProgressBar
-                value={c.utilizationPct}
-                label="Current Utilization"
-                showPercent
-                tone={c.healthStatus === "DEGRADED" ? "warning" : "cyan"}
-              />
-
-              <div className="grid grid-cols-3 gap-2 text-xs font-mono-tabular">
-                <div className="rounded-lg bg-[var(--bg-inset)] p-2 border border-[var(--border-subtle)]">
-                  <span className="block text-[10px] text-[var(--text-tertiary)]">CAPACITY</span>
-                  <span className="text-white font-semibold">{c.totalNodes} GPUs</span>
-                </div>
-                <div className="rounded-lg bg-[var(--bg-inset)] p-2 border border-[var(--border-subtle)]">
-                  <span className="block text-[10px] text-[var(--text-tertiary)]">AVAILABLE</span>
-                  <span className="text-emerald-300 font-semibold">{c.availableNodes} GPUs</span>
-                </div>
-                <div className="rounded-lg bg-[var(--bg-inset)] p-2 border border-[var(--border-subtle)]">
-                  <span className="block text-[10px] text-[var(--text-tertiary)]">WORKLOADS</span>
-                  <span className="text-cyan-300 font-semibold">{c.activeNodes} active</span>
-                </div>
-              </div>
-            </Card>
-          ))}
-        </div>
-      </div>
-
-      {/* Utilization Graph + SLA Alerts + Recent System Events */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <Card className="p-5 lg:col-span-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="type-section-title text-white">Cluster GPU Allocation</h2>
-            <DemoDataBadge label="Simulated" />
+      {loading || !capacity ? (
+        <LoadingSkeleton lines={6} />
+      ) : (
+        <>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+            <MetricCard
+              label="Total GPU Capacity"
+              numericValue={capacity.totalNodes}
+              suffix=" GPUs"
+              subtitle="SIMULATED HARDWARE"
+              icon={<Cpu className="h-4 w-4" />}
+            />
+            <MetricCard
+              label="Available Capacity"
+              numericValue={capacity.availableNodes}
+              suffix=" GPUs"
+              delta={`${100 - capacity.utilizationPct}% free`}
+              deltaTone="positive"
+              subtitle="Instant scheduling pool"
+              icon={<Activity className="h-4 w-4" />}
+            />
+            <MetricCard
+              label="Reserved Capacity"
+              numericValue={capacity.reservedNodes}
+              suffix=" GPUs"
+              subtitle="Atomic slot locks"
+              icon={<Layers className="h-4 w-4" />}
+            />
+            <MetricCard
+              label="Active Jobs"
+              numericValue={capacity.activeJobsCount}
+              delta={`${capacity.activeNodes} GPUs busy`}
+              deltaTone="neutral"
+              subtitle="Currently rendering"
+              icon={<Zap className="h-4 w-4" />}
+            />
+            <MetricCard
+              label="Queue Length"
+              numericValue={capacity.queueDepthJobs}
+              subtitle="Scheduled & queued"
+              icon={<ListChecks className="h-4 w-4" />}
+            />
+            <MetricCard
+              label="Utilization"
+              numericValue={capacity.utilizationPct}
+              suffix="%"
+              subtitle="Weighted cluster load"
+              icon={<ShieldCheck className="h-4 w-4" />}
+            />
           </div>
-          <ClusterUtilizationChart height={240} />
-        </Card>
 
-        <Card className="p-5 lg:col-span-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="type-section-title text-white">Platform Compute Throughput (7d)</h2>
-            <DemoDataBadge label="Simulated" />
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            {capacity.clusters.map((c) => (
+              <Card key={c.id} className="p-5 space-y-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-semibold text-white">{c.name}</h3>
+                    <p className="text-xs text-[var(--text-tertiary)]">
+                      {c.gpuModel} · {c.totalNodes} Simulated GPUs
+                    </p>
+                  </div>
+                  <StatusBadge label={c.healthStatus} pulse={c.healthStatus === "HEALTHY"} />
+                </div>
+                <ProgressBar
+                  value={c.utilizationPct}
+                  label="Simulated Utilization"
+                  showPercent
+                  tone={c.healthStatus === "DEGRADED" ? "warning" : "cyan"}
+                />
+                <div className="grid grid-cols-3 gap-2 text-xs font-mono-tabular">
+                  <div className="rounded-lg bg-[var(--bg-inset)] p-2 border border-[var(--border-subtle)]">
+                    <span className="block text-[10px] text-[var(--text-tertiary)]">TOTAL</span>
+                    <span className="text-white font-semibold">{c.totalNodes}</span>
+                  </div>
+                  <div className="rounded-lg bg-[var(--bg-inset)] p-2 border border-[var(--border-subtle)]">
+                    <span className="block text-[10px] text-[var(--text-tertiary)]">FREE</span>
+                    <span className="text-emerald-300 font-semibold">{c.availableNodes}</span>
+                  </div>
+                  <div className="rounded-lg bg-[var(--bg-inset)] p-2 border border-[var(--border-subtle)]">
+                    <span className="block text-[10px] text-[var(--text-tertiary)]">ACTIVE</span>
+                    <span className="text-cyan-300 font-semibold">{c.activeNodes}</span>
+                  </div>
+                </div>
+              </Card>
+            ))}
           </div>
-          <UsageAreaChart height={240} />
-        </Card>
-      </div>
 
-      {/* Rendering Queue + Deadline/SLA Alerts + System Events */}
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        <div className="xl:col-span-7 space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="type-section-title text-white">Active Rendering Queue</h2>
-            <Link href="/admin/queue" className="text-xs text-cyan-300 hover:underline">
-              Full Queue →
-            </Link>
-          </div>
-          <DataTable columns={queueColumns} rows={DEMO_JOBS.slice(0, 4)} rowKey={(r) => r.id} />
-        </div>
-
-        <div className="xl:col-span-5 space-y-4">
-          <Card className="p-5 space-y-3 border-amber-400/25">
+          <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <AlertTriangle className="h-4 w-4 text-amber-400" />
-                <h2 className="text-sm font-semibold text-white">Deadline & SLA Alerts</h2>
-              </div>
-              <DemoDataBadge />
+              <h2 className="type-section-title text-white">Priority Queue ({queue.length})</h2>
+              <Link href="/admin/queue" className="text-xs text-cyan-300 hover:underline">
+                Full Queue Controls →
+              </Link>
             </div>
-            <div className="space-y-2.5">
-              {DEMO_SLA_CASES.map((s) => (
-                <div
-                  key={s.id}
-                  className="rounded-lg bg-[var(--bg-inset)] border border-[var(--border-subtle)] p-3 text-xs"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono-tabular font-semibold text-white">
-                      {s.jobCode} · {s.studioName}
-                    </span>
-                    <StatusBadge label={s.status} />
-                  </div>
-                  <p className="mt-1 text-[var(--text-secondary)]">{s.rootCause}</p>
-                </div>
-              ))}
-            </div>
-          </Card>
-
-          <Card className="p-5 space-y-3">
-            <h2 className="text-sm font-semibold text-white">Recent System Events</h2>
-            <ul className="space-y-2.5">
-              {DEMO_AUDIT_LOGS.map((log) => (
-                <li key={log.id} className="text-xs border-l-2 border-cyan-400/50 pl-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono-tabular font-semibold text-white">{log.action}</span>
-                    <span className="text-[10px] text-[var(--text-tertiary)]">{log.timestampLabel}</span>
-                  </div>
-                  <p className="text-[var(--text-secondary)] mt-0.5">{log.summary}</p>
-                </li>
-              ))}
-            </ul>
-          </Card>
-        </div>
-      </div>
+            <DataTable columns={queueColumns} rows={queue} rowKey={(r) => r.id} />
+          </div>
+        </>
+      )}
     </div>
   );
 }

@@ -1,75 +1,150 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { Activity, Cpu, DollarSign } from "lucide-react";
 import { Card, PageHeading } from "@/components/ui/Card";
 import { MetricCard } from "@/components/ui/MetricCard";
-import { DemoDataBadge } from "@/components/ui/StatusBadge";
-import { Tabs } from "@/components/ui/Tabs";
-import { SpendByLaneChart, UsageAreaChart } from "@/components/charts/RenderCharts";
-import { Activity, Cpu, DollarSign } from "lucide-react";
+import { DataTable, type DataTableColumn } from "@/components/ui/DataTable";
+import { DemoDataBadge, StatusBadge } from "@/components/ui/StatusBadge";
+import { EmptyState, LoadingSkeleton } from "@/components/ui/EmptyState";
+import { UsageAreaChart } from "@/components/charts/RenderCharts";
+import { formatMoneyMinor, type SupportedCurrency } from "@/lib/utils/format";
+
+interface UsageRow {
+  id: string;
+  usageType: string;
+  framesRendered: number;
+  billableMinutes: number;
+  computedCostMinor: number;
+  currency: SupportedCurrency;
+  recordedAt: string;
+  job: { jobCode: string; title: string; lane: string };
+  gpuResource: { nodeCode: string };
+}
+
+interface UsageSummaryResponse {
+  totalEstimatedGpuMinutes: number;
+  totalActualSimulatedMinutes: number;
+  retryComputeMinutes: number;
+  totalSimulatedCostMinor: number;
+  currency: SupportedCurrency;
+  usages: UsageRow[];
+}
 
 export default function DashboardUsagePage() {
-  const [range, setRange] = useState("7d");
+  const [summary, setSummary] = useState<UsageSummaryResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetch("/api/rendering/usage", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data) setSummary(data);
+      })
+      .finally(() => setLoading(false));
+  }, []);
+
+  const columns: DataTableColumn<UsageRow>[] = [
+    {
+      key: "job",
+      header: "Job",
+      render: (r) => (
+        <div>
+          <span className="font-mono-tabular text-xs font-semibold text-cyan-300 block">
+            {r.job.jobCode}
+          </span>
+          <span className="text-xs text-white">{r.job.title}</span>
+        </div>
+      ),
+    },
+    { key: "type", header: "Type", render: (r) => <StatusBadge label={r.usageType} /> },
+    {
+      key: "node",
+      header: "Simulated Node",
+      render: (r) => <span className="font-mono-tabular text-xs">{r.gpuResource.nodeCode}</span>,
+    },
+    {
+      key: "frames",
+      header: "Frames",
+      align: "right",
+      render: (r) => <span className="font-mono-tabular text-xs">{r.framesRendered}</span>,
+    },
+    {
+      key: "mins",
+      header: "GPU-Min",
+      align: "right",
+      render: (r) => <span className="font-mono-tabular text-xs">{r.billableMinutes}</span>,
+    },
+    {
+      key: "cost",
+      header: "Computed",
+      align: "right",
+      render: (r) => (
+        <span className="font-mono-tabular font-semibold text-white">
+          {formatMoneyMinor(r.computedCostMinor, r.currency)}
+        </span>
+      ),
+    },
+  ];
 
   return (
     <div className="space-y-6">
       <PageHeading
-        title="Usage Analytics"
-        description="Granular GPU-minute metering across rendering lanes and engines."
-        badge={<DemoDataBadge />}
-        actions={
-          <Tabs
-            layoutId="usage-range-tabs"
-            value={range}
-            onChange={setRange}
-            options={[
-              { id: "7d", label: "7 Days" },
-              { id: "30d", label: "30 Days" },
-              { id: "90d", label: "90 Days" },
-            ]}
-          />
-        }
+        title="Usage Metering"
+        description="Estimated compute vs. actual simulated GPU-minutes metered locally."
+        badge={<DemoDataBadge label="LOCAL SIMULATION · DB LIVE" />}
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <MetricCard
-          label={`Metered Compute (${range})`}
-          numericValue={range === "7d" ? 19540 : range === "30d" ? 64210 : 182400}
-          suffix=" GPU-min"
-          icon={<Cpu className="h-4 w-4" />}
-        />
-        <MetricCard
-          label="Avg Cost / GPU-Min"
-          value="$0.21"
-          subtitle="Weighted across Standard/Priority/Rush"
-          icon={<DollarSign className="h-4 w-4" />}
-        />
-        <MetricCard
-          label="Meter Sync Status"
-          value="100% Synced"
-          delta="Offline Demo"
-          deltaTone="positive"
-          subtitle="UsageMeterEvent local ledger"
-          icon={<Activity className="h-4 w-4" />}
-        />
-      </div>
+      {loading || !summary ? (
+        <LoadingSkeleton lines={5} />
+      ) : (
+        <>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <MetricCard
+              label="Estimated Compute"
+              numericValue={summary.totalEstimatedGpuMinutes}
+              suffix=" GPU-min"
+              subtitle="Across studio jobs"
+              icon={<Cpu className="h-4 w-4" />}
+            />
+            <MetricCard
+              label="Actual Simulated Usage"
+              numericValue={summary.totalActualSimulatedMinutes}
+              suffix=" GPU-min"
+              delta={`${summary.retryComputeMinutes}m retry`}
+              deltaTone="neutral"
+              subtitle="Idempotent local meter events"
+              icon={<Activity className="h-4 w-4" />}
+            />
+            <MetricCard
+              label="Total Metered Value"
+              value={formatMoneyMinor(summary.totalSimulatedCostMinor, summary.currency)}
+              subtitle="Integer minor-unit ledger"
+              icon={<DollarSign className="h-4 w-4" />}
+            />
+          </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <Card className="p-6 lg:col-span-8 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="type-section-title text-white">Daily GPU-Minutes by Lane</h2>
-            <DemoDataBadge />
-          </div>
-          <UsageAreaChart height={290} />
-        </Card>
-        <Card className="p-6 lg:col-span-4 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="type-section-title text-white">Spend Distribution</h2>
-            <DemoDataBadge />
-          </div>
-          <SpendByLaneChart height={240} />
-        </Card>
-      </div>
+          <DataTable
+            columns={columns}
+            rows={summary.usages}
+            rowKey={(r) => r.id}
+            emptyState={
+              <EmptyState
+                title="No metered usage recorded yet"
+                description="Advance a simulated job tick to record GPU-minute usage batches."
+              />
+            }
+          />
+
+          <Card className="p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="type-section-title text-white">Lane Throughput Distribution (Preview Chart)</h2>
+              <DemoDataBadge label="Chart Preview" />
+            </div>
+            <UsageAreaChart height={240} />
+          </Card>
+        </>
+      )}
     </div>
   );
 }
